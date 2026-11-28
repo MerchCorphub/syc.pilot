@@ -552,17 +552,45 @@ async function qrCanvas(text, px) {
   for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) g.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
   return c;
 }
-function printSign(guide, dataUrl) {
+// Talking QR sign: matches the in-store Scan Your Color display (4 x 9 in), with "Scan Here to Listen".
+const SIGN_NAVY = '#1b2a4e', SIGN_GOLD = '#f5c400';
+function signBanana(x, y, rot, s) {
+  return '<g transform="translate(' + x + ' ' + y + ') rotate(' + rot + ') scale(' + s + ')">' +
+    '<path d="M2 20 C34 52 112 52 150 10 C156 6 160 10 157 15 C134 70 40 86 0 30 C-3 25 -2 18 2 20 Z" fill="url(#sg)" stroke="#c99a00" stroke-width="2.2"/>' +
+    '<path d="M30 44 C70 62 118 52 146 22" fill="none" stroke="#e6a800" stroke-width="2" opacity=".55"/>' +
+    '<path d="M150 10 l9 -9 l5 4 l-8 10 z" fill="#6b4a1e"/><ellipse cx="2" cy="26" rx="4" ry="4.5" fill="#4a3415"/></g>';
+}
+const SIGN_GRAD = '<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe24a"/><stop offset="1" stop-color="#f2b705"/></linearGradient></defs>';
+function signSvg(markup) { const t = document.createElement('template'); t.innerHTML = markup.trim(); return t.content.firstChild; }
+function printSign(guide, dataUrl, storeName) {
   let area = $('report-print');
   if (!area) { area = el('div', { id: 'report-print' }); document.body.append(area); }
   area.textContent = '';
-  area.append(el('div', { style: 'text-align:center;padding:24px;border:6px solid #e0b324;border-radius:18px;max-width:5.5in;margin:0 auto' }, [
-    el('div', { textContent: 'My Banana', style: 'font-size:34px;font-weight:700;color:#1b2a4e' }),
-    el('div', { textContent: 'Scan to listen', style: 'font-size:26px;font-weight:700;margin:8px 0 4px' }),
-    el('div', { textContent: guide.title, style: 'font-size:20px;margin-bottom:10px' }),
-    el('img', { src: dataUrl, alt: 'QR code', style: 'width:3.2in;height:3.2in;image-rendering:pixelated' }),
-    el('div', { textContent: 'Point your phone camera at the code, then tap Play.', style: 'font-size:16px;margin-top:10px' }),
-    el('div', { textContent: 'mybanana.app · Patent pending, U.S. App. No. 19/836,387', style: 'font-size:11px;color:#566172;margin-top:12px' })]));
+  const store = (storeName || '').trim() || 'Your Store';
+  const st = (css) => ({ style: css });
+  const logo = signSvg('<svg viewBox="0 0 160 120" width="1.15in" aria-hidden="true">' + SIGN_GRAD +
+    '<g fill="none" stroke="' + SIGN_NAVY + '" stroke-width="9" stroke-linecap="round"><path d="M8 34 V12 Q8 6 14 6 H38"/><path d="M122 6 H146 Q152 6 152 12 V34"/><path d="M8 86 V108 Q8 114 14 114 H38"/><path d="M122 114 H146 Q152 114 152 108 V86"/></g>' +
+    signBanana(6, 30, -6, 0.92) + '</svg>');
+  const bunch = signSvg('<svg viewBox="0 0 230 170" width="1.75in" aria-hidden="true">' + SIGN_GRAD +
+    signBanana(4, 52, 22, 1.12) + signBanana(10, 34, 10, 1.15) + signBanana(18, 16, -2, 1.15) +
+    '<path d="M176 4 l24 -2 l5 15 l-22 7 z" fill="#7a5426" stroke="#5a3c18" stroke-width="1.5"/></svg>');
+  const swoosh = signSvg('<svg viewBox="0 0 200 10" width="2.1in" height="8" style="display:block;margin:3px auto 0" aria-hidden="true"><path d="M2 7 Q100 -2 198 7 Q100 3 2 7Z" fill="' + SIGN_GOLD + '"/></svg>');
+  const wave = signSvg('<svg viewBox="0 0 384 200" preserveAspectRatio="none" style="position:absolute;left:0;bottom:0;width:4in;height:1.9in" aria-hidden="true"><path d="M0 46 Q192 -8 384 46 V200 H0 Z" fill="' + SIGN_GOLD + '"/></svg>');
+  const line = () => el('span', st('width:.45in;height:1px;background:#bbb;display:inline-block'));
+  area.append(el('div', st('width:4in;height:9in;background:#fff;position:relative;overflow:hidden;color:' + SIGN_NAVY + ';text-align:center;box-sizing:border-box;padding-top:.28in;margin:0 auto;border:1px dashed #bbb;font-family:Poppins,"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact'), [
+    logo,
+    el('div', st('font-weight:700;font-size:30px;line-height:1.02;margin-top:4px'), ['Scan', el('br'), 'Your Color', el('sup', { textContent: 'TM', style: 'font-size:12px' })]),
+    el('div', st('font-weight:500;font-size:13.5px;color:#1f1f1f;margin-top:4px'), 'Know Today. Enjoy Tomorrow.'), swoosh,
+    el('div', st('display:flex;align-items:center;gap:10px;justify-content:center;margin-top:12px;font-size:13px;color:#333'), [line(), 'Brought to you by', line()]),
+    el('div', st('font-weight:700;font-size:26px;margin-top:2px'), store),
+    el('img', { src: dataUrl, alt: 'QR code', style: 'width:2.35in;height:2.35in;display:block;margin:8px auto 0;image-rendering:pixelated' }),
+    el('div', st('font-weight:700;font-size:25px;line-height:1.08;margin-top:8px'), ['Scan Here', el('br'), 'to Listen']),
+    el('div', st('font-weight:500;font-size:13px;margin-top:4px;color:#333'), guide.title),
+    el('div', st('font-weight:500;font-size:11px;margin-top:8px;color:#555'), 'Point your phone camera at the code, then tap Play.'),
+    wave,
+    el('div', st('position:absolute;left:.08in;bottom:.18in'), [bunch]),
+    el('div', st('position:absolute;right:.18in;bottom:.42in;text-align:right'), [el('div', st('font-weight:700;font-size:20px'), store), el('div', st('font-weight:500;font-size:13px;color:#1f1f1f'), 'mybanana.app')]),
+    el('div', st('position:absolute;left:0;right:0;bottom:.06in;font-size:7px;color:#5a4a00'), 'Patent pending, U.S. App. No. 19/836,387')]));
   document.body.classList.add('print-report');
   const done = () => { document.body.classList.remove('print-report'); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
@@ -576,6 +604,12 @@ async function audioTab() {
   const guides = g.data || [], plays = p.data || [];
   view.append(el('div', { className: 'stack' }, [el('h1', { textContent: 'Talking QR codes' }),
     el('p', { className: 'muted', textContent: 'Each guide has its own QR code. A shopper scans it, taps Play, and hears the guide. If you upload a recording, it plays; if not, the shopper\'s phone reads the script aloud in a computer voice. Phones need one tap before any sound can play.' })]));
+  let savedStore = ''; try { savedStore = localStorage.getItem('syc-sign-store') || ''; } catch (e) { /* storage unavailable */ }
+  const signStore = el('input', { type: 'text', id: 'ag-store', maxLength: 40, value: savedStore, placeholder: 'Your Store' });
+  signStore.addEventListener('change', () => { try { localStorage.setItem('syc-sign-store', signStore.value.trim()); } catch (e) { /* ignore */ } });
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Signs' }),
+    el('p', { className: 'small muted', textContent: 'Printed signs match the in-store Scan Your Color display (4 x 9 inches). Type the store name to print on them, or leave it blank for "Your Store". In the print window, turn on background graphics so the yellow prints.' }),
+    el('div', { className: 'field', style: 'max-width:320px' }, [el('label', { className: 'label', htmlFor: 'ag-store', textContent: 'Store name on signs' }), signStore])]));
   const f = { title: el('input', { type: 'text', id: 'ag-title', maxLength: 120 }), slug: el('input', { type: 'text', id: 'ag-slug', maxLength: 50, placeholder: 'e.g. baking-bananas' }), script: el('textarea', { id: 'ag-script', rows: 5, maxLength: 4000 }) };
   f.title.addEventListener('input', () => { if (!f.slug.dataset.touched) f.slug.value = f.title.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48); });
   f.slug.addEventListener('input', () => { f.slug.dataset.touched = '1'; });
@@ -640,7 +674,7 @@ async function audioTab() {
     const dl = el('button', { className: 'btn small', textContent: 'Download QR (PNG)' });
     dl.addEventListener('click', async () => { const big = await qrCanvas(link, 1200); const a = el('a', { href: big.toDataURL('image/png'), download: 'mybanana-qr-' + gd.slug + '.png' }); document.body.append(a); a.click(); a.remove(); });
     const sign = el('button', { className: 'btn small', textContent: 'Print sign' });
-    sign.addEventListener('click', async () => { const big = await qrCanvas(link, 900); printSign({ title: title.value.trim() || gd.title }, big.toDataURL('image/png')); });
+    sign.addEventListener('click', async () => { const big = await qrCanvas(link, 900); printSign({ title: title.value.trim() || gd.title }, big.toDataURL('image/png'), $('ag-store') ? $('ag-store').value : ''); });
     const copy = el('button', { className: 'btn small', textContent: 'Copy link' });
     copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { window.prompt('Copy this link:', link); } });
     const del = el('button', { className: 'btn small danger', textContent: 'Delete guide' });

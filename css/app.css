@@ -165,3 +165,5 @@ body > .patent { padding: 16px; }
   body.print-report table { font-size: 11px; }
   .print-brand { font-weight: 700; color: #1b2a4e; border-bottom: 3px solid #e0b324; padding-bottom: 6px; margin-bottom: 10px; }
 }
+
+@media print { body.print-report #report-print { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
