@@ -60,7 +60,7 @@ document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click
 function openTab(tab) {
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   view.textContent = '';
-  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab })[tab]();
+  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab })[tab]();
 }
 
 // ---------- pilot data ----------
@@ -538,6 +538,132 @@ async function excelReport(R) {
   const heads = ['When', 'Store'].concat(R.isRet ? ['Brand'] : []).concat(['Stage', 'What they saw']).concat(R.isRet ? ['Note'] : []).concat(['Sample']);
   add('Reports', [heads].concat(R.rows.map((r) => [r.when, r.store].concat(R.isRet ? [r.brand] : []).concat([r.stage, r.issues]).concat(R.isRet ? [r.note] : []).concat([r.sample]))), [22, 30, 14, 10, 40, 40, 10]);
   XLSX.writeFile(wb, R.title.replace(/[^\w -]/g, '').replace(/\s+/g, '-') + '-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+}
+
+// ---------- talking QR codes (audio guides at mybanana.app/listen/?g=<slug>) ----------
+const LISTEN_BASE = 'https://mybanana.app/listen/?g=';
+let qrLib = null;
+async function qrCanvas(text, px) {
+  if (!qrLib) qrLib = (await import('./vendor/qrcode.mjs')).default;
+  const q = qrLib(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), quiet = 4, scale = Math.max(4, Math.floor(px / (n + quiet * 2)));
+  const c = document.createElement('canvas'); c.width = c.height = (n + quiet * 2) * scale;
+  const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) g.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
+  return c;
+}
+function printSign(guide, dataUrl) {
+  let area = $('report-print');
+  if (!area) { area = el('div', { id: 'report-print' }); document.body.append(area); }
+  area.textContent = '';
+  area.append(el('div', { style: 'text-align:center;padding:24px;border:6px solid #e0b324;border-radius:18px;max-width:5.5in;margin:0 auto' }, [
+    el('div', { textContent: 'My Banana', style: 'font-size:34px;font-weight:700;color:#1b2a4e' }),
+    el('div', { textContent: 'Scan to listen', style: 'font-size:26px;font-weight:700;margin:8px 0 4px' }),
+    el('div', { textContent: guide.title, style: 'font-size:20px;margin-bottom:10px' }),
+    el('img', { src: dataUrl, alt: 'QR code', style: 'width:3.2in;height:3.2in;image-rendering:pixelated' }),
+    el('div', { textContent: 'Point your phone camera at the code, then tap Play.', style: 'font-size:16px;margin-top:10px' }),
+    el('div', { textContent: 'mybanana.app · Patent pending, U.S. App. No. 19/836,387', style: 'font-size:11px;color:#566172;margin-top:12px' })]));
+  document.body.classList.add('print-report');
+  const done = () => { document.body.classList.remove('print-report'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print(); setTimeout(done, 1500);
+}
+async function audioTab() {
+  view.append(el('p', { className: 'muted', textContent: 'Loading talking QR codes…' }));
+  const [g, p] = await Promise.all([db.from('audio_guides').select('*').order('sort'), db.from('audio_plays').select('guide_id,mode').limit(50000)]);
+  view.textContent = '';
+  if (g.error) { view.append(el('div', { className: 'note err', textContent: 'Could not load the audio guides.' })); return; }
+  const guides = g.data || [], plays = p.data || [];
+  view.append(el('div', { className: 'stack' }, [el('h1', { textContent: 'Talking QR codes' }),
+    el('p', { className: 'muted', textContent: 'Each guide has its own QR code. A shopper scans it, taps Play, and hears the guide. If you upload a recording, it plays; if not, the shopper\'s phone reads the script aloud in a computer voice. Phones need one tap before any sound can play.' })]));
+  const f = { title: el('input', { type: 'text', id: 'ag-title', maxLength: 120 }), slug: el('input', { type: 'text', id: 'ag-slug', maxLength: 50, placeholder: 'e.g. baking-bananas' }), script: el('textarea', { id: 'ag-script', rows: 5, maxLength: 4000 }) };
+  f.title.addEventListener('input', () => { if (!f.slug.dataset.touched) f.slug.value = f.title.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48); });
+  f.slug.addEventListener('input', () => { f.slug.dataset.touched = '1'; });
+  const add = el('button', { className: 'btn primary', textContent: 'Add guide' });
+  add.addEventListener('click', async () => {
+    const row = { title: f.title.value.trim(), slug: f.slug.value.trim().toLowerCase(), script: f.script.value.trim(), sort: guides.length + 1 };
+    if (row.title.length < 2) return toast('The guide needs a title.');
+    if (!/^[a-z0-9][a-z0-9-]{1,48}$/.test(row.slug)) return toast('The link name can use only lowercase letters, numbers and dashes.');
+    if (row.script.length < 10) return toast('Write the script the guide will say.');
+    const { error } = await db.from('audio_guides').insert(row);
+    if (error) return toast(/duplicate|unique/i.test(error.message) ? 'That link name is already used.' : 'Could not add the guide.');
+    view.textContent = ''; audioTab();
+  });
+  const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Add a guide' }),
+    el('div', { className: 'grid-form' }, [fld('Title', f.title), fld('Link name', f.slug)]), fld('Script (what the guide says, about 1 minute = 150 words)', f.script), add]));
+  for (const gd of guides) {
+    const n = plays.filter((x) => x.guide_id === gd.id), rec = n.filter((x) => x.mode === 'recording').length;
+    const link = LISTEN_BASE + encodeURIComponent(gd.slug);
+    const canvas = await qrCanvas(link, 220);
+    canvas.style.cssText = 'width:160px;height:160px;image-rendering:pixelated;border:1px solid #d9dee8;border-radius:6px';
+    const title = el('input', { type: 'text', value: gd.title, maxLength: 120, ariaLabel: 'Title' });
+    const script = el('textarea', { rows: 5, maxLength: 4000, value: gd.script, ariaLabel: 'Script for ' + gd.title });
+    const words = el('div', { className: 'small muted' });
+    const countWords = () => { const w = script.value.trim().split(/\s+/).filter(Boolean).length; words.textContent = w + ' words · about ' + Math.max(1, Math.round(w / 150 * 60)) + ' seconds when read aloud'; };
+    script.addEventListener('input', countWords); countWords();
+    const save = el('button', { className: 'btn primary small', textContent: 'Save text' });
+    save.addEventListener('click', async () => {
+      if (title.value.trim().length < 2 || script.value.trim().length < 10) return toast('Title and script are needed.');
+      const { error } = await db.from('audio_guides').update({ title: title.value.trim(), script: script.value.trim(), updated_at: new Date().toISOString() }).eq('id', gd.id);
+      toast(error ? 'Could not save.' : 'Saved.' + (gd.audio_path ? ' Remember the recording does not change; upload a new one if the words changed.' : ''));
+    });
+    const on = el('input', { type: 'checkbox', checked: gd.active });
+    on.addEventListener('change', async () => { const { error } = await db.from('audio_guides').update({ active: on.checked }).eq('id', gd.id); if (error) { on.checked = !on.checked; toast('Could not change it.'); } });
+    const file = el('input', { type: 'file', accept: 'audio/*', style: 'max-width:240px' });
+    file.addEventListener('change', async () => {
+      const fl = file.files && file.files[0]; if (!fl) return;
+      if (fl.size > 10 * 1024 * 1024) { file.value = ''; return toast('The recording must be under 10 MB.'); }
+      const ext = (fl.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp3';
+      const path = gd.slug + '/' + Date.now() + '.' + ext;
+      toast('Uploading…');
+      const up = await db.storage.from('audio-guides').upload(path, fl, { contentType: fl.type || 'audio/mpeg', upsert: false });
+      if (up.error) return toast('Upload failed: ' + up.error.message);
+      const { error } = await db.from('audio_guides').update({ audio_path: path, updated_at: new Date().toISOString() }).eq('id', gd.id);
+      if (error) return toast('Saved the file but could not link it.');
+      if (gd.audio_path) await db.storage.from('audio-guides').remove([gd.audio_path]);
+      view.textContent = ''; audioTab();
+    });
+    const recBits = [];
+    if (gd.audio_path) {
+      recBits.push(el('audio', { controls: true, preload: 'none', src: SUPABASE_URL + '/storage/v1/object/public/audio-guides/' + gd.audio_path.split('/').map(encodeURIComponent).join('/'), style: 'max-width:260px' }));
+      const rm = el('button', { className: 'btn small danger', textContent: 'Remove recording' });
+      rm.addEventListener('click', async () => {
+        if (!window.confirm('Remove the recording? The phone will read the script aloud instead.')) return;
+        await db.storage.from('audio-guides').remove([gd.audio_path]);
+        const { error } = await db.from('audio_guides').update({ audio_path: null }).eq('id', gd.id);
+        if (error) return toast('Could not remove it.');
+        view.textContent = ''; audioTab();
+      });
+      recBits.push(rm);
+    }
+    const dl = el('button', { className: 'btn small', textContent: 'Download QR (PNG)' });
+    dl.addEventListener('click', async () => { const big = await qrCanvas(link, 1200); const a = el('a', { href: big.toDataURL('image/png'), download: 'mybanana-qr-' + gd.slug + '.png' }); document.body.append(a); a.click(); a.remove(); });
+    const sign = el('button', { className: 'btn small', textContent: 'Print sign' });
+    sign.addEventListener('click', async () => { const big = await qrCanvas(link, 900); printSign({ title: title.value.trim() || gd.title }, big.toDataURL('image/png')); });
+    const copy = el('button', { className: 'btn small', textContent: 'Copy link' });
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { window.prompt('Copy this link:', link); } });
+    const del = el('button', { className: 'btn small danger', textContent: 'Delete guide' });
+    del.addEventListener('click', async () => {
+      if (!window.confirm('Delete "' + gd.title + '"? Printed QR codes for it will stop working.')) return;
+      if (gd.audio_path) await db.storage.from('audio-guides').remove([gd.audio_path]);
+      const { error } = await db.from('audio_guides').delete().eq('id', gd.id);
+      if (error) return toast('Could not delete.');
+      view.textContent = ''; audioTab();
+    });
+    view.append(el('div', { className: 'card stack' }, [
+      el('div', { style: 'display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start' }, [
+        el('div', { className: 'stack', style: 'align-items:center' }, [canvas, el('a', { href: link, target: '_blank', rel: 'noopener', className: 'small', textContent: '/listen/?g=' + gd.slug })]),
+        el('div', { className: 'stack', style: 'flex:1 1 320px' }, [
+          el('div', { className: 'field' }, [el('span', { className: 'label', textContent: 'Title' }), title]),
+          el('div', { className: 'field' }, [el('span', { className: 'label', textContent: 'Script' }), script, words]),
+          el('div', { className: 'small' , textContent: 'Plays: ' + n.length + (n.length ? ' (' + rec + ' recording, ' + (n.length - rec) + ' phone voice)' : '') }),
+          el('label', { className: 'opt' }, [on, el('span', { textContent: 'Live: shoppers can open this guide' })]),
+          el('div', { className: 'stack' }, [el('span', { className: 'label', textContent: gd.audio_path ? 'Recording (plays instead of the phone voice)' : 'Recording: none yet, the phone voice reads the script' }),
+            el('div', { className: 'acts' }, recBits.concat([el('label', { className: 'small' }, ['Upload a recording (MP3 or M4A, under 10 MB): ', file])]))]),
+          el('div', { className: 'acts' }, [save, dl, sign, copy, del])])])]));
+  }
+  if (!guides.length) view.append(el('p', { className: 'muted', textContent: 'No guides yet.' }));
 }
 
 function exportShoppers(list, scansBy) {

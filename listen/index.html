@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Banana · Listen</title>
+<meta name="theme-color" content="#1b2a4e">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/mybanana-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../icons/mybanana-180.png">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+  .listen { max-width: 560px; margin: 0 auto; padding: 24px 16px 40px; text-align: center; }
+  .listen .art { width: 140px; height: 140px; border-radius: 26px; margin: 0 auto; display: block; }
+  .play { width: 120px; height: 120px; border-radius: 50%; border: 0; background: #1b2a4e; color: #fff; font-size: 18px; font-weight: 700; cursor: pointer; margin: 8px auto; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px; box-shadow: 0 6px 18px rgba(27,42,78,.25); }
+  .play:focus-visible { outline: 4px solid #e0b324; outline-offset: 4px; }
+  .play svg { width: 40px; height: 40px; fill: #e0b324; }
+  .bar { width: 100%; height: 8px; background: #e6eaf2; border-radius: 4px; overflow: hidden; margin: 8px auto; max-width: 320px; }
+  .bar i { display: block; height: 100%; width: 0; background: #e0b324; transition: width .3s linear; }
+  .script { text-align: left; white-space: pre-wrap; line-height: 1.55; }
+  .more a { display: block; padding: 12px; border: 1px solid #d9dee8; border-radius: 8px; margin: 8px 0; text-decoration: none; color: #1b2a4e; font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="listen stack">
+  <img class="art" src="../icons/welcome.jpg" alt="My Banana">
+  <h1 id="title" style="margin:0">My Banana</h1>
+  <p class="muted" id="sub" style="margin:0">Tap play to listen.</p>
+  <button class="play" id="play" type="button" aria-label="Play" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M8 5v14l11-7z"/></svg><span id="play-label">Play</span></button>
+  <div class="bar" id="bar" hidden><i id="progress"></i></div>
+  <audio id="audio" preload="auto" playsinline></audio>
+  <div class="acts" style="justify-content:center"><a class="btn primary" href="../">Check your bananas now</a><button class="btn" id="show-text" type="button" hidden>Read along</button></div>
+  <div class="card script" id="script" hidden></div>
+  <div class="more" id="more"></div>
+  <p class="small muted">My Banana · Patent pending, U.S. App. No. 19/836,387</p>
+</main>
+<div class="toast note err" id="toast" role="alert" hidden></div>
+<script type="module" src="../js/listen.js"></script>
+</body>
+</html>
