@@ -502,7 +502,7 @@ function drawReportBuilder() {
   const show = el('button', { className: 'btn', textContent: 'Preview' });
   show.addEventListener('click', () => { const R = current(); if (!R) return; preview.textContent = ''; preview.append(reportView(R)); });
   const pdf = el('button', { className: 'btn primary', textContent: 'Download PDF' });
-  pdf.addEventListener('click', () => { const R = current(); if (!R) return; printReport(R); });
+  pdf.addEventListener('click', () => { const R = current(); if (!R) return; const w = openPrintWindow(); printReport(R, w); });
   const xls = el('button', { className: 'btn primary', textContent: 'Download Excel' });
   xls.addEventListener('click', async () => { const R = current(); if (!R) return; xls.disabled = true; try { await excelReport(R); } catch (e) { toast('Could not build the Excel file: ' + (e.message || e)); } xls.disabled = false; });
   card.append(el('h2', { textContent: 'Build a report' }),
@@ -511,16 +511,40 @@ function drawReportBuilder() {
     el('div', { className: 'acts' }, [show, pdf, xls]), preview);
   view.append(card);
 }
-function printReport(R) {
-  let area = $('report-print');
-  if (!area) { area = el('div', { id: 'report-print' }); document.body.append(area); }
-  area.textContent = '';
-  area.append(el('div', { className: 'print-brand', textContent: 'My Banana · Scan Your Color' }), reportView(R));
-  document.body.classList.add('print-report');
-  const done = () => { document.body.classList.remove('print-report'); window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
-  const old = document.title; document.title = R.title.replace(/[^\w -]/g, '') + ' ' + new Date().toISOString().slice(0, 10);
-  window.print(); document.title = old; setTimeout(done, 1500);
+// Print one piece of content in its own window, so only that content prints (works on phones, where
+// printing the admin page itself would capture the whole screen). The window is opened during the tap.
+function openPrintWindow() {
+  const w = window.open('', '_blank');
+  if (w) { w.document.write('<!doctype html><title>Preparing…</title><p style="font-family:sans-serif;padding:24px">Preparing your print…</p>'); }
+  return w;
+}
+function printInWindow(w, title, node, opts = {}) {
+  if (!w || w.closed) { toast('Your browser blocked the print window. Allow pop-ups for this site and try again.'); return; }
+  const page = opts.page || 'size: letter; margin: 0.4in;';
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + title.replace(/[<>&"]/g, '') + '</title>' +
+    (opts.css ? '<style>' + opts.css + '</style>' : '') +
+    '<style>@page { ' + page + ' } body { margin: 0; padding: 16px; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; } ' +
+    '.print-bar { display: flex; gap: 10px; justify-content: center; margin: 0 0 16px; font-family: sans-serif; } .print-bar button { font-size: 16px; padding: 10px 18px; border-radius: 8px; border: 1px solid #1b2a4e; background: #1b2a4e; color: #fff; } .print-bar button.alt { background: #fff; color: #1b2a4e; } ' +
+    '@media print { .print-bar { display: none !important; } body { padding: 0; } }</style></head><body>' +
+    '<div class="print-bar"><button id="p">Print or save as PDF</button><button class="alt" id="c">Close</button></div>' +
+    '<div id="content"></div></body></html>';
+  w.document.open(); w.document.write(html); w.document.close();
+  w.document.getElementById('content').append(w.document.importNode(node, true));
+  w.document.getElementById('p').addEventListener('click', () => w.print());
+  w.document.getElementById('c').addEventListener('click', () => w.close());
+  const go = () => setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* the button stays available */ } }, 400);
+  const imgs = [...w.document.images];
+  Promise.all(imgs.map((im) => (im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; })))).then(go);
+}
+const REPORT_PRINT_CSS = 'body{font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#232c3a;font-size:13px} h2{color:#1b2a4e;font-size:22px} .small{font-size:12px} .muted{color:#566172} ' +
+  '.stack>*+*{margin-top:12px} .note{background:#e6eaf2;color:#1b2a4e;border-radius:6px;padding:8px 12px} ' +
+  '.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px} .tile{border:1px solid #d9dee8;border-radius:6px;padding:10px} .tile .label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#566172} .tile .fig{font-size:22px;font-weight:700;color:#1b2a4e} ' +
+  '.report-charts{display:grid;grid-template-columns:1fr;gap:8px} .report-charts svg{max-width:6.8in;break-inside:avoid} ' +
+  'table{width:100%;border-collapse:collapse;font-size:11px} th{text-align:left;background:#f2eee5;padding:6px;font-size:10px;text-transform:uppercase} td{border-top:1px solid #e2dccf;padding:6px;vertical-align:top} tr{break-inside:avoid}';
+function printReport(R, w) {
+  const wrap = el('div', {}, [el('div', { className: 'print-brand', textContent: 'My Banana · Scan Your Color', style: 'font-weight:700;color:#1b2a4e;border-bottom:3px solid #e0b324;padding-bottom:6px;margin-bottom:10px' }), reportView(R)]);
+  printInWindow(w, R.title + ' ' + new Date().toISOString().slice(0, 10), wrap, { css: REPORT_PRINT_CSS });
 }
 async function excelReport(R) {
   const XLSX = await import('./vendor/xlsx.mjs');
@@ -562,10 +586,7 @@ function signBanana(x, y, rot, s) {
 }
 const SIGN_GRAD = '<defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe24a"/><stop offset="1" stop-color="#f2b705"/></linearGradient></defs>';
 function signSvg(markup) { const t = document.createElement('template'); t.innerHTML = markup.trim(); return t.content.firstChild; }
-function printSign(guide, dataUrl, storeName) {
-  let area = $('report-print');
-  if (!area) { area = el('div', { id: 'report-print' }); document.body.append(area); }
-  area.textContent = '';
+function printSign(guide, dataUrl, storeName, w) {
   const store = (storeName || '').trim() || 'Your Store';
   const st = (css) => ({ style: css });
   const logo = signSvg('<svg viewBox="0 0 160 120" width="1.15in" aria-hidden="true">' + SIGN_GRAD +
@@ -577,7 +598,7 @@ function printSign(guide, dataUrl, storeName) {
   const swoosh = signSvg('<svg viewBox="0 0 200 10" width="2.1in" height="8" style="display:block;margin:3px auto 0" aria-hidden="true"><path d="M2 7 Q100 -2 198 7 Q100 3 2 7Z" fill="' + SIGN_GOLD + '"/></svg>');
   const wave = signSvg('<svg viewBox="0 0 384 200" preserveAspectRatio="none" style="position:absolute;left:0;bottom:0;width:4in;height:1.9in" aria-hidden="true"><path d="M0 46 Q192 -8 384 46 V200 H0 Z" fill="' + SIGN_GOLD + '"/></svg>');
   const line = () => el('span', st('width:.45in;height:1px;background:#bbb;display:inline-block'));
-  area.append(el('div', st('width:4in;height:9in;background:#fff;position:relative;overflow:hidden;color:' + SIGN_NAVY + ';text-align:center;box-sizing:border-box;padding-top:.28in;margin:0 auto;border:1px dashed #bbb;font-family:Poppins,"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact'), [
+  const signNode = (el('div', st('width:4in;height:9in;background:#fff;position:relative;overflow:hidden;color:' + SIGN_NAVY + ';text-align:center;box-sizing:border-box;padding-top:.28in;margin:0 auto;border:1px dashed #bbb;font-family:Poppins,"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact'), [
     logo,
     el('div', st('font-weight:700;font-size:30px;line-height:1.02;margin-top:4px'), ['Scan', el('br'), 'Your Color', el('sup', { textContent: 'TM', style: 'font-size:12px' })]),
     el('div', st('font-weight:500;font-size:13.5px;color:#1f1f1f;margin-top:4px'), 'Know Today. Enjoy Tomorrow.'), swoosh,
@@ -591,10 +612,7 @@ function printSign(guide, dataUrl, storeName) {
     el('div', st('position:absolute;left:.08in;bottom:.18in'), [bunch]),
     el('div', st('position:absolute;right:.18in;bottom:.42in;text-align:right'), [el('div', st('font-weight:700;font-size:20px'), store), el('div', st('font-weight:500;font-size:13px;color:#1f1f1f'), 'mybanana.app')]),
     el('div', st('position:absolute;left:0;right:0;bottom:.06in;font-size:7px;color:#5a4a00'), 'Patent pending, U.S. App. No. 19/836,387')]));
-  document.body.classList.add('print-report');
-  const done = () => { document.body.classList.remove('print-report'); window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
-  window.print(); setTimeout(done, 1500);
+  printInWindow(w, 'My Banana sign - ' + guide.title, signNode, { page: 'size: letter portrait; margin: 0.5in;' });
 }
 async function audioTab() {
   view.append(el('p', { className: 'muted', textContent: 'Loading talking QR codes…' }));
@@ -608,7 +626,7 @@ async function audioTab() {
   const signStore = el('input', { type: 'text', id: 'ag-store', maxLength: 40, value: savedStore, placeholder: 'Your Store' });
   signStore.addEventListener('change', () => { try { localStorage.setItem('syc-sign-store', signStore.value.trim()); } catch (e) { /* ignore */ } });
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Signs' }),
-    el('p', { className: 'small muted', textContent: 'Printed signs match the in-store Scan Your Color display (4 x 9 inches). Type the store name to print on them, or leave it blank for "Your Store". In the print window, turn on background graphics so the yellow prints.' }),
+    el('p', { className: 'small muted', textContent: 'Printed signs match the in-store Scan Your Color display (4 x 9 inches). Type the store name to print on them, or leave it blank for "Your Store". Print sign opens the sign by itself in a new window; if your browser asks, allow pop-ups for this site. In the print window, turn on background graphics so the yellow prints.' }),
     el('div', { className: 'field', style: 'max-width:320px' }, [el('label', { className: 'label', htmlFor: 'ag-store', textContent: 'Store name on signs' }), signStore])]));
   const f = { title: el('input', { type: 'text', id: 'ag-title', maxLength: 120 }), slug: el('input', { type: 'text', id: 'ag-slug', maxLength: 50, placeholder: 'e.g. baking-bananas' }), script: el('textarea', { id: 'ag-script', rows: 5, maxLength: 4000 }) };
   f.title.addEventListener('input', () => { if (!f.slug.dataset.touched) f.slug.value = f.title.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48); });
@@ -674,7 +692,7 @@ async function audioTab() {
     const dl = el('button', { className: 'btn small', textContent: 'Download QR (PNG)' });
     dl.addEventListener('click', async () => { const big = await qrCanvas(link, 1200); const a = el('a', { href: big.toDataURL('image/png'), download: 'mybanana-qr-' + gd.slug + '.png' }); document.body.append(a); a.click(); a.remove(); });
     const sign = el('button', { className: 'btn small', textContent: 'Print sign' });
-    sign.addEventListener('click', async () => { const big = await qrCanvas(link, 900); printSign({ title: title.value.trim() || gd.title }, big.toDataURL('image/png'), $('ag-store') ? $('ag-store').value : ''); });
+    sign.addEventListener('click', async () => { const w = openPrintWindow(); const big = await qrCanvas(link, 900); printSign({ title: title.value.trim() || gd.title }, big.toDataURL('image/png'), $('ag-store') ? $('ag-store').value : '', w); });
     const copy = el('button', { className: 'btn small', textContent: 'Copy link' });
     copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { window.prompt('Copy this link:', link); } });
     const del = el('button', { className: 'btn small danger', textContent: 'Delete guide' });
