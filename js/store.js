@@ -3,6 +3,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, EATING } from './config.js';
 import { readSource, peelProfile } from './reader.js';
 import { classify, effectiveRefs } from './classify.js';
+import { concernForm, sentList } from './concerns.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -314,6 +315,17 @@ async function reportTab() {
   seen.append((d.reports || []).length ? grid : el('p', { className: 'muted', textContent: 'No shopper reports in this period.' }),
     el('p', { className: 'small muted', textContent: 'Shopper reports are opinions with photos, not inspections. They do not say who caused a problem.' }));
   view.append(seen);
+
+  // quality concerns to the brand this store carries
+  const concernsBox = el('div', { className: 'stack no-print' });
+  view.append(concernsBox);
+  const drawConcerns = async () => {
+    concernsBox.textContent = '';
+    if (store.brand_name) concernsBox.append(concernForm(db, { id: store.id, name: store.name, brand_name: store.brand_name }, toast, drawConcerns));
+    else concernsBox.append(el('div', { className: 'card muted', textContent: 'To send quality concerns to a brand, My Banana first sets the banana brand your store carries.' }));
+    concernsBox.append(await sentList(db, { store_id: store.id }, 'Quality concerns sent from this store'));
+  };
+  drawConcerns();
 
   const checks = d.checks || [];
   const ct = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Daily checks, last 7 days' })]);

@@ -3,6 +3,7 @@
 // with stores unnamed unless the store gave permission.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, EATING } from './config.js';
+import { concernForm, sentList, producerInbox } from './concerns.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -132,8 +133,22 @@ async function chainView(v) {
   regions.forEach((r) => regionSel.append(el('option', { value: r, textContent: r })));
   const chart = data.chart || {};
   const color = (st) => (st && chart[String(st)] ? 'color ' + chart[String(st)] : null);
+  const formBox = el('div', { className: 'stack no-print' });
   const body = el('div', { className: 'stack' });
-  view.append(body);
+  view.append(formBox, body);
+  const sentBox = el('div', { className: 'stack no-print' });
+  const drawSent = async () => { sentBox.textContent = ''; sentBox.append(await sentList(db, { retailer: v.retailer }, 'Quality concerns sent from ' + v.retailer + ' stores')); };
+  const sendBtn = (s) => {
+    const b = el('button', { className: 'btn small', textContent: 'Send to brand quality', disabled: !s.brand, title: s.brand ? '' : 'No banana brand set for this store' });
+    b.addEventListener('click', () => {
+      formBox.textContent = '';
+      const close = el('button', { className: 'btn small', textContent: 'Close', style: 'align-self:flex-start' });
+      close.addEventListener('click', () => { formBox.textContent = ''; });
+      formBox.append(concernForm(db, { id: s.id, name: s.name, brand_name: s.brand }, toast, () => { formBox.textContent = ''; drawSent(); }), close);
+      formBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return b;
+  };
   const draw = () => {
     body.textContent = '';
     const list = all.filter((s) => !regionSel.value || s.region === regionSel.value);
@@ -150,7 +165,7 @@ async function chainView(v) {
       tile('Walked away', String(Number(th.no_ripeness || 0) + Number(th.no_condition || 0)), (th.no_ripeness || 0) + ' ripeness · ' + (th.no_condition || 0) + ' condition'),
     ]));
     // account summary
-    const t = el('table', { style: 'min-width:900px' }, [el('thead', {}, [el('tr', {}, ['Store', 'Region', 'Scans', 'Found a match', 'Too green', 'Too ripe', 'Walked away', 'Shoppers needed', 'Last check showed', 'Coach suggests'].map((x) => el('th', { textContent: x })))])]);
+    const t = el('table', { style: 'min-width:1000px' }, [el('thead', {}, [el('tr', {}, ['Store', 'Region', 'Scans', 'Found a match', 'Too green', 'Too ripe', 'Walked away', 'Shoppers needed', 'Last check showed', 'Coach suggests', ''].map((x) => el('th', { textContent: x })))])]);
     const tb = el('tbody'); t.append(tb);
     list.forEach((s) => {
       const f = s.fit || {}, h = s.home || {}, sug = suggestion(s), need = neededStage(s);
@@ -160,7 +175,7 @@ async function chainView(v) {
         el('td', { textContent: sum(f) ? pct((Number(f.match || 0) + Number(f.close || 0)) / sum(f)) : '–' }), el('td', { textContent: sum(f) ? pct(share(f, 'too_green')) : '–' }), el('td', { textContent: sum(f) ? pct(share(f, 'too_ripe')) : '–' }),
         el('td', { textContent: String(Number(h.no_ripeness || 0) + Number(h.no_condition || 0)) }),
         el('td', { textContent: need ? 'Stage ' + need.stage + (color(need.stage) ? ' (' + color(need.stage) + ')' : '') + ' · ' + (PLAN_LABEL[need.plan] || '') : '–' }),
-        el('td', { textContent: last }), el('td', {}, [chip(sug.text, sug.kind)])]));
+        el('td', { textContent: last }), el('td', {}, [chip(sug.text, sug.kind)]), el('td', { className: 'no-print' }, [sendBtn(s)])]));
     });
     body.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Account summary' }), el('div', { className: 'scroll' }, [t]),
       el('p', { className: 'small muted', textContent: '"Shoppers needed" is the stage that fits most shoppers\' eating plans. "Last check showed" is the stage the store\'s daily display check read most. Coach suggestions need at least 5 shopper answers.' })]));
@@ -181,6 +196,7 @@ async function chainView(v) {
   };
   regionSel.addEventListener('change', draw);
   draw();
+  view.append(sentBox); drawSent();
   // photo guide
   const pg = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Photo guide: stages and problems' }),
     el('p', { className: 'small muted', textContent: 'Real shopper scan photos from your stores, labeled by stage and by what the shopper reported. Use it to learn what each stage and problem looks like.' })]);
@@ -203,6 +219,7 @@ async function brandView(v) {
   sel.addEventListener('change', () => { localStorage.setItem('mb.bdays', sel.value); view.textContent = ''; brandView(v); });
   view.append(el('div', { className: 'head' }, [el('div', { className: 'stack' }, [el('span', { className: 'eyebrow', textContent: v.brand.name + ' · brand shelf feedback' }), el('h1', { textContent: 'Your fruit through your shoppers\' eyes' })]),
     el('div', { className: 'tools no-print' }, [sel, (() => { const b = el('button', { className: 'btn', textContent: 'Print or save as PDF' }); b.addEventListener('click', () => window.print()); return b; })()])]));
+  view.append(await producerInbox(db, v.brand.id, v.brand.name, toast));
   const { data: d, error } = await db.rpc('producer_dashboard', { p_brand: v.brand.id, p_days: days });
   if (error || !d) { view.append(el('div', { className: 'note err', textContent: 'Could not load brand shelf feedback.' })); return; }
   if (d.off) { view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Brand shelf feedback is not switched on' }), el('p', { className: 'muted', textContent: 'Brand shelf feedback is a paid option. Contact My Banana to switch it on for ' + v.brand.name + '. You can still write your brand messages below.' })])); return brandMessages(v); }
