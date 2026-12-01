@@ -3,6 +3,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, READER_VERSION, STAGES, SCAN, SESSION_MS, DISTANCE, EATING } from './config.js';
 import { readSource, knnReady, estimateDistance, peelProfile } from './reader.js';
 import { classify, effectiveRefs, isDim } from './classify.js';
+import { startI18n, getLang } from './i18n.js';
 
 // Shoppers are never signed in; keep this client separate from any admin session.
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -202,10 +203,22 @@ $('store-next').addEventListener('click', async () => {
   save();
   eatReturn = false;
   // A store set up with its banana brand: use it and skip the brand question. Otherwise ask (backup).
+  loadCobrand();
   const sb = await storeBrand();
   if (sb) { brand = sb; brandFromStore = true; logEvent('brand_from_store'); go('eat'); }
   else { brandFromStore = false; go('brand'); }
 });
+
+// ---- co-branding: a producer that licenses My Banana for its customers is named at its stores ----
+let cobrand = null;
+async function loadCobrand() {
+  cobrand = null; $('cobrand').hidden = true;
+  if (!state.store || !state.store.id) return;
+  try {
+    const { data } = await db.rpc('store_cobrand', { p_store: state.store.id });
+    if (data) { cobrand = String(data).slice(0, 60); $('cobrand').textContent = 'My Banana · ' + cobrand; $('cobrand').hidden = false; }
+  } catch (e) { /* no co-branding */ }
+}
 
 // ---- reference library (what the reader has learned) ----
 let lib = null, libAt = 0;
@@ -1057,6 +1070,8 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 $('install-now').addEventListener('click', async () => { if (installEvent) { installEvent.prompt(); installEvent = null; $('install-now').hidden = true; } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+startI18n();
+if (state.store && state.store.id) loadCobrand();
 go('welcome');
 
 // Patent notice on every shopper screen
