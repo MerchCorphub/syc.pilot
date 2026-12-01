@@ -10,6 +10,10 @@ Patent pending, U.S. App. No. 19/836,387. © Merch Corporation.
 | `index.html`, `js/app.js` | Shopper app: welcome, optional registration, store pick, camera scan, result, survey, saved scans |
 | `admin.html`, `js/admin.js` | Admin pages (sign-in required): pilot data, scan log export and delete, survey builder, store list |
 | `listen/`, `js/listen.js` | Talking QR codes (mybanana.app/listen/?g=<guide>): plays an uploaded recording, or the phone reads the guide's script aloud; guides and QR codes are managed in the admin page |
+| `store/`, `js/store.js` | Banana Coach for stores (mybanana.app/store, sign-in required): daily display check, coach messages, store report with the Color Request Guide, and store offers. Each login sees only its own store; logins are added in admin under Stores |
+| `partner/`, `js/partner.js` | Banana Coach for chains and producers (mybanana.app/partner, sign-in required): chain buyer view (account summary, lead-time guide, photo guide) and producer brand shelf feedback (supply or store, photos, brand messages for approval). Logins are added in admin under Stores |
+| `js/concerns.js`, `supabase/functions/notify-concern/` | Quality concerns: store managers and chain buyers send a concern to the quality team of the brand the store carries (photos and counts attached by the database); the brand replies and sets a status. Email notices go out through Resend once the RESEND_API_KEY secret is set |
+| `js/i18n.js` | English / Spanish for the shopper app (switch on the welcome screen); translations are written in the file, no outside service |
 | `join/`, `js/join.js` | Founding Store sign-up page (mybanana.app/join); requests appear in the admin page under Store sign-ups |
 | `admin/brand-education/`, `js/brand-admin.js` | Brand Education admin center (sign-in required): brand directory, education content workflow, pricing, service contracts, manual invoices, reports, access roles and change history |
 | `js/reader.js` | Color reader from the SYC working model (four stages) |

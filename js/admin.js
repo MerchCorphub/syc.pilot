@@ -74,7 +74,7 @@ async function loadData() {
   let q = db.from('scan_attempts').select(
     'id,created_at,phone_time,phone_timezone,result,failure_reason,try_anyway,device_id,shopper_id,store_id,store_name_typed,session_id,eating_time,brand_id,' +
     'devices(phone_model,os,browser),stores(name),brands(name),' +
-    'scans(id,stage,saved,shopper_match,shopper_stage,reader_version,color_values,eating_time,match_category,scan_photos(id,storage_path,photo_deleted_at))'
+    'scans(id,stage,saved,shopper_match,shopper_stage,reader_version,color_values,eating_time,match_category,fit_answer,take_home,scan_photos(id,storage_path,photo_deleted_at))'
   ).order('created_at', { ascending: false }).limit(5000);
   let a = db.from('survey_answers').select('id,question_id,question_text_asked,answer,scan_id,created_at').order('created_at', { ascending: false }).limit(10000);
   if (from) { q = q.gte('created_at', from.toISOString()); a = a.gte('created_at', from.toISOString()); }
@@ -294,13 +294,13 @@ async function openPhoto(path) {
 function exportCsv(rows) {
   const answered = new Set(cache.answers.map((a) => a.scan_id));
   const head = ['phone_date_time', 'phone_timezone', 'server_time_utc', 'attempt_id', 'scan_id', 'store', 'result', 'failure_reason', 'stage', 'stage_name',
-    'brand', 'eating_plan', 'plan_match', 'session_id', 'saved', 'shopper_check', 'shopper_stage', 'confidence', 'hue', 'phone_model', 'system', 'browser', 'registered', 'try_anyway', 'survey_done', 'photo_paths'];
+    'brand', 'eating_plan', 'plan_match', 'found_fit', 'taking_home', 'session_id', 'saved', 'shopper_check', 'shopper_stage', 'confidence', 'hue', 'phone_model', 'system', 'browser', 'registered', 'try_anyway', 'survey_done', 'photo_paths'];
   const cell = (v) => { let s = v === null || v === undefined ? '' : String(v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const lines = [head.join(',')].concat(rows.map((r) => {
     const s = r.scan || {}; const d = r.devices || {}; const cv = s.color_values || {};
     const st = STAGES.find((x) => x.num === s.stage);
     return [fmt(r.phone_time || r.created_at, r.phone_timezone), r.phone_timezone, r.created_at, r.id, s.id, r.storeLabel, r.result, r.failure_reason, s.stage, st ? st.name : '',
-      r.brands ? r.brands.name : '', s.eating_time || r.eating_time, s.match_category, r.session_id,
+      r.brands ? r.brands.name : '', s.eating_time || r.eating_time, s.match_category, s.fit_answer, s.take_home, r.session_id,
       s.id ? (s.saved ? 'yes' : 'no') : '', s.shopper_match === null || s.shopper_match === undefined ? '' : s.shopper_match ? 'agreed' : 'disagreed', s.shopper_stage, cv.confidence, cv.hue,
       d.phone_model, d.os, d.browser, r.shopper_id ? 'yes' : 'no', r.try_anyway ? 'yes' : 'no', s.id && answered.has(s.id) ? 'yes' : 'no',
       (s.scan_photos || []).filter((p) => !p.photo_deleted_at).map((p) => p.storage_path).join(' ')].map(cell).join(',');
@@ -310,7 +310,7 @@ function exportCsv(rows) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const QUALITY = { bruising: 'Bruising or soft spots', too_many_spots: 'Too many brown spots', split_peel: 'Split or broken peel', color_off: 'Color looks uneven or off', stem_damage: 'Damaged stems', other: 'Something else' };
+const QUALITY = { looks_great: 'Looks great', bruising: 'Bruising or soft spots', too_many_spots: 'Too many brown spots', split_peel: 'Split or broken peel', color_off: 'Color looks uneven or off', stem_damage: 'Damaged stems', other: 'Something else' };
 function qualityRows() {
   const storeName = Object.fromEntries(cache.stores.map((s) => [s.id, s.name]));
   const photosBy = {};
@@ -959,11 +959,12 @@ async function addSamples(stage, input) {
 // ---------- stores ----------
 async function storesTab() {
   view.append(el('p', { className: 'muted', textContent: 'Loading stores…' }));
-  const { data, error } = await db.from('stores').select('*').order('name');
+  const [{ data, error }, brandRes] = await Promise.all([db.from('stores').select('*').order('name'), db.from('brands').select('id,name').eq('active', true).order('sort')]);
+  const brandOpts = brandRes.data || [];
   view.textContent = '';
   if (error) { view.append(el('div', { className: 'note err', textContent: 'Could not load the stores.' })); return; }
   view.append(el('div', { className: 'stack' }, [el('h1', { textContent: 'Pilot stores' }),
-    el('p', { className: 'muted', textContent: 'Shoppers pick from this list before they scan. Stores that are turned off are hidden from shoppers. Set the retailer so stores group into retailer reports. Tick "Brands may see store name" only when the store has given permission; otherwise producer reports combine it with other unnamed stores.' })]));
+    el('p', { className: 'muted', textContent: 'Shoppers pick from this list before they scan. Stores that are turned off are hidden from shoppers. Set the retailer so stores group into retailer reports. Set the banana brand the store sells: shoppers at that store are not asked for a brand. Leave it as "Not set" and shoppers pick a brand themselves. Tick "Brands may see store name" only when the store has given permission; otherwise producer reports combine it with other unnamed stores.' })]));
   const f = { name: el('input', { type: 'text', id: 's-name', maxLength: 120 }), retailer: el('input', { type: 'text', id: 's-retailer', maxLength: 80, placeholder: 'e.g. Kroger' }), city: el('input', { type: 'text', id: 's-city', maxLength: 80 }), state: el('input', { type: 'text', id: 's-state', maxLength: 20 }), zip: el('input', { type: 'text', id: 's-zip', maxLength: 10 }) };
   const add = el('button', { className: 'btn primary', textContent: 'Add store' });
   add.addEventListener('click', async () => {
@@ -974,13 +975,17 @@ async function storesTab() {
   });
   const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Add a store' }), el('div', { className: 'grid-form' }, [fld('Store name', f.name), fld('Retailer or chain', f.retailer), fld('City', f.city), fld('State', f.state), fld('ZIP', f.zip), add])]));
-  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
+  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'Brand sold', 'Store offers', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
   const body = el('tbody'); table.append(body);
   (data || []).forEach((s) => {
     const on = el('input', { type: 'checkbox', checked: s.active, ariaLabel: 'Show ' + s.name + ' to shoppers' });
     on.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ active: on.checked }).eq('id', s.id); if (e) { on.checked = !on.checked; toast('Could not change the store.'); } });
     const ret = el('input', { type: 'text', value: s.retailer || '', maxLength: 80, ariaLabel: 'Retailer for ' + s.name, style: 'min-width:120px' });
     ret.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ retailer: ret.value.trim() || null }).eq('id', s.id); if (e) toast('Could not save the retailer.'); });
+    const br = el('select', { ariaLabel: 'Banana brand sold at ' + s.name, style: 'min-width:150px' }, [el('option', { value: '', textContent: 'Not set', selected: !s.brand_id })].concat(brandOpts.map((b) => el('option', { value: b.id, textContent: b.name, selected: s.brand_id === b.id }))));
+    br.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ brand_id: br.value || null }).eq('id', s.id); if (e) { br.value = s.brand_id || ''; toast('Could not save the brand.'); } else s.brand_id = br.value || null; });
+    const offers = el('select', { ariaLabel: 'Store offers for ' + s.name, style: 'min-width:180px' }, [['off', 'Off'], ['included', 'Included in plan'], ['paid', 'Paid add-on (on)']].map(([v, t]) => el('option', { value: v, textContent: t, selected: (s.offers_mode || 'off') === v })));
+    offers.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ offers_mode: offers.value }).eq('id', s.id); if (e) { offers.value = s.offers_mode || 'off'; toast('Could not change store offers.'); } else s.offers_mode = offers.value; });
     const perm = el('input', { type: 'checkbox', checked: !!s.brands_may_see, ariaLabel: 'Brands may see the name of ' + s.name });
     perm.addEventListener('change', async () => {
       if (perm.checked && !window.confirm('Only tick this if ' + s.name + ' has given permission for producers to see its name in brand reports. Continue?')) { perm.checked = false; return; }
@@ -993,10 +998,189 @@ async function storesTab() {
       if (e) return toast('Could not delete the store.');
       view.textContent = ''; storesTab();
     });
-    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
+    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', {}, [br]), el('td', {}, [offers]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
   });
-  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 8, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
+  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 10, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
   view.append(el('div', { className: 'card' }, [el('div', { className: 'scroll' }, [table])]));
+  view.append(el('p', { className: 'small muted', textContent: 'Store offers: Off hides them. "Included in plan" and "Paid add-on (on)" both let the store post sales and markdowns; set it back to Off to switch a paid add-on off.' }));
+  await storeLoginsCard(data || []);
+  await supplySetupCard(data || []);
+  await partnerLoginsCard(brandOpts);
+  await producerOptionsCard();
+  await colorChartCard();
+}
+
+const fieldOf = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
+
+// Store supply setup: region, supplier or DC, delivery days, order cycle, ripening cycle. Starting examples, all changeable.
+async function supplySetupCard(storeList) {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Store supply setup' }),
+    el('p', { className: 'small muted', textContent: 'Used by the chain view (regions), the producer "Supply or store?" table and the ripening lead-time guide. Each store and distribution center can differ: start with the examples and change them as you learn each store.' })]);
+  view.append(card);
+  if (!storeList.length) { card.append(el('p', { className: 'muted', textContent: 'Add a store first.' })); return; }
+  const pick = el('select', { id: 'ss-store' }, storeList.map((x) => el('option', { value: x.id, textContent: x.name })));
+  const region = el('input', { type: 'text', id: 'ss-region', maxLength: 60, placeholder: 'e.g. Atlanta North' });
+  const supplier = el('input', { type: 'text', id: 'ss-supplier', maxLength: 80, placeholder: 'e.g. Forest Park DC' });
+  const every = el('input', { type: 'number', id: 'ss-every', min: 1, max: 14, step: 1 });
+  const ripen = el('input', { type: 'number', id: 'ss-ripen', min: 1, max: 14, step: 1 });
+  const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
+  const boxes = DAYS.map(([v]) => el('input', { type: 'checkbox', value: v }));
+  const fill = () => {
+    const x = storeList.find((y) => y.id === pick.value) || {};
+    region.value = x.region || ''; supplier.value = x.supplier || ''; every.value = x.order_every_days || 2; ripen.value = x.ripening_days || 5;
+    boxes.forEach((b) => { b.checked = !!(x.delivery_days || []).includes(b.value); });
+  };
+  pick.addEventListener('change', fill); fill();
+  const save = el('button', { className: 'btn primary', textContent: 'Save setup' });
+  save.addEventListener('click', async () => {
+    const e1 = Math.round(Number(every.value)), r1 = Math.round(Number(ripen.value));
+    if (!(e1 >= 1 && e1 <= 14) || !(r1 >= 1 && r1 <= 14)) return toast('Order cycle and ripening cycle must be 1 to 14 days.');
+    const days = boxes.filter((b) => b.checked).map((b) => b.value);
+    const row = { region: region.value.trim() || null, supplier: supplier.value.trim() || null, order_every_days: e1, ripening_days: r1, delivery_days: days.length ? days : null };
+    const { error: e } = await db.from('stores').update(row).eq('id', pick.value);
+    if (e) return toast('Could not save the setup.');
+    Object.assign(storeList.find((y) => y.id === pick.value), row);
+    toast('Store setup saved.', true);
+  });
+  card.append(el('div', { className: 'grid-form' }, [fieldOf('Store', pick), fieldOf('Region', region), fieldOf('Supplier or distribution center', supplier),
+    fieldOf('Orders every (days)', every), fieldOf('Ripening cycle (days)', ripen)]),
+    el('fieldset', {}, [el('legend', { className: 'label', textContent: 'Delivery days' }), el('div', { className: 'checks' }, boxes.map((b, i) => el('label', {}, [b, el('span', { textContent: DAYS[i][1] })])))]),
+    el('div', { className: 'acts' }, [save]));
+}
+
+// Partner logins: chain buyers and store specialists (mybanana.app/partner and the store page for their stores),
+// and producer quality teams (their own brand only).
+async function partnerLoginsCard(brandOpts) {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Chain and producer logins' }),
+    el('p', { className: 'small muted', textContent: 'Chain logins see every store whose "Retailer or chain" matches the chain name (or one region, for a store specialist). Producer logins see their own brand only, with stores unnamed unless the store gave permission. They sign in at mybanana.app/partner.' })]);
+  view.append(card);
+  const { data, error } = await db.from('partner_users').select('*').order('created_at');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the logins.' })); return; }
+  const kind = el('select', { id: 'pu-kind' }, [['chain', 'Chain buyer or specialist'], ['producer', 'Producer quality team']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  const email = el('input', { type: 'email', id: 'pu-email', maxLength: 254, placeholder: 'name@company.com' });
+  const chain = el('input', { type: 'text', id: 'pu-chain', maxLength: 80, placeholder: 'Same as the stores\' Retailer or chain' });
+  const region = el('input', { type: 'text', id: 'pu-region', maxLength: 60, placeholder: 'Blank = all regions' });
+  const brand = el('select', { id: 'pu-brand' }, brandOpts.map((b) => el('option', { value: b.id, textContent: b.name })));
+  const chainBits = [fieldOf('Chain name', chain), fieldOf('Region (specialist only)', region)];
+  const brandBits = [fieldOf('Brand', brand)];
+  const sync = () => { chainBits.forEach((x) => { x.hidden = kind.value !== 'chain'; }); brandBits.forEach((x) => { x.hidden = kind.value !== 'producer'; }); };
+  kind.addEventListener('change', sync);
+  const add = el('button', { className: 'btn primary', textContent: 'Add login' });
+  add.addEventListener('click', async () => {
+    const em = email.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('Enter a valid email.');
+    const row = kind.value === 'chain'
+      ? { email: em, kind: 'chain', retailer: chain.value.trim(), region: region.value.trim() || null, role: region.value.trim() ? 'specialist' : 'buyer' }
+      : { email: em, kind: 'producer', brand_id: brand.value, role: 'quality' };
+    if (row.kind === 'chain' && !row.retailer) return toast('Enter the chain name.');
+    const { error: e } = await db.from('partner_users').insert(row);
+    if (e) return toast(/duplicate|unique/i.test(e.message || '') ? 'That login already exists.' : 'Could not add the login.');
+    view.textContent = ''; storesTab();
+  });
+  card.append(el('div', { className: 'grid-form' }, [fieldOf('Type', kind), fieldOf('Email', email)].concat(chainBits, brandBits, [add])));
+  sync();
+  const names = Object.fromEntries(brandOpts.map((b) => [b.id, b.name]));
+  const tb = el('tbody');
+  (data || []).forEach((u) => {
+    const del = el('button', { className: 'btn danger small', textContent: 'Remove' });
+    del.addEventListener('click', async () => { if (!window.confirm('Remove the login for ' + u.email + '?')) return; const { error: e } = await db.from('partner_users').delete().eq('id', u.id); if (e) return toast('Could not remove.'); view.textContent = ''; storesTab(); });
+    tb.append(el('tr', {}, [el('td', { textContent: u.email }), el('td', { textContent: u.kind === 'chain' ? (u.role === 'specialist' ? 'Store specialist' : 'Chain buyer') : 'Producer quality' }),
+      el('td', { textContent: u.kind === 'chain' ? u.retailer + (u.region ? ' · ' + u.region : '') : names[u.brand_id] || '' }), el('td', {}, [del])]));
+  });
+  if (!(data || []).length) tb.append(el('tr', {}, [el('td', { colSpan: 4, className: 'muted', textContent: 'No chain or producer logins yet.' })]));
+  card.append(el('div', { className: 'scroll' }, [el('table', {}, [el('thead', {}, [el('tr', {}, ['Email', 'Type', 'Chain or brand', ''].map((x) => el('th', { textContent: x })))]), tb])]),
+    el('a', { className: 'btn', href: 'partner/', textContent: 'Open the partner page', style: 'align-self:flex-start' }));
+}
+
+// Producer options (paid, switched on per brand) and licensing (co-branding at the brand's stores).
+async function producerOptionsCard() {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Producer options and licensing' }),
+    el('p', { className: 'small muted', textContent: 'Switch on the paid options a producer has bought. "Licensed" puts the producer\'s name on My Banana at the stores that carry its brand (for example "Offered by Chiquita"), between the dates set. Billing is handled in Brand Education.' })]);
+  view.append(card);
+  const { data, error } = await db.from('brands').select('id,name,kind,feedback_enabled,languages_enabled,license_active,cobrand_text,license_starts,license_ends').eq('kind', 'brand').order('sort');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the brands.' })); return; }
+  const tb = el('tbody');
+  (data || []).forEach((b) => {
+    const fb = el('input', { type: 'checkbox', checked: b.feedback_enabled, ariaLabel: 'Brand shelf feedback for ' + b.name });
+    const lg = el('input', { type: 'checkbox', checked: b.languages_enabled, ariaLabel: 'Languages for ' + b.name });
+    const lic = el('input', { type: 'checkbox', checked: b.license_active, ariaLabel: 'Licensed: ' + b.name });
+    const txt = el('input', { type: 'text', maxLength: 60, value: b.cobrand_text || '', placeholder: 'Offered by ' + b.name, ariaLabel: 'Co-brand line for ' + b.name, style: 'min-width:180px' });
+    const st = el('input', { type: 'date', value: b.license_starts || '', ariaLabel: 'License starts' });
+    const en = el('input', { type: 'date', value: b.license_ends || '', ariaLabel: 'License ends' });
+    const save = el('button', { className: 'btn small primary', textContent: 'Save' });
+    save.addEventListener('click', async () => {
+      if (st.value && en.value && en.value < st.value) return toast('The end date is before the start date.');
+      const { error: e } = await db.from('brands').update({ feedback_enabled: fb.checked, languages_enabled: lg.checked, license_active: lic.checked, cobrand_text: txt.value.trim() || null, license_starts: st.value || null, license_ends: en.value || null }).eq('id', b.id);
+      if (e) return toast('Could not save ' + b.name + '.');
+      toast(b.name + ' saved.', true);
+    });
+    tb.append(el('tr', {}, [el('td', { textContent: b.name }), el('td', {}, [fb]), el('td', {}, [lg]), el('td', {}, [lic]), el('td', {}, [txt]), el('td', {}, [st]), el('td', {}, [en]), el('td', {}, [save])]));
+  });
+  card.append(el('div', { className: 'scroll' }, [el('table', { style: 'min-width:900px' }, [el('thead', {}, [el('tr', {}, ['Brand', 'Brand shelf feedback', 'Languages', 'Licensed', 'Co-brand line', 'From', 'To', ''].map((x) => el('th', { textContent: x })))]), tb])]));
+}
+
+// Store logins: the store page (mybanana.app/store) opens only for emails added here, and only for that store.
+async function storeLoginsCard(storeList) {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Store logins' }),
+    el('p', { className: 'small muted', textContent: 'Add the email of each person who should use the Banana Coach store page at mybanana.app/store. They create an account there with that email, confirm it, and see only their store.' })]);
+  view.append(card);
+  if (!storeList.length) { card.append(el('p', { className: 'muted', textContent: 'Add a store first.' })); return; }
+  const { data, error } = await db.from('store_users').select('id,store_id,email,role,created_at').order('created_at');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load store logins.' })); return; }
+  const st = el('select', { id: 'su-store' }, storeList.map((x) => el('option', { value: x.id, textContent: x.name })));
+  const em = el('input', { type: 'email', id: 'su-email', maxLength: 254, placeholder: 'name@store.com' });
+  const rl = el('select', { id: 'su-role' }, [['manager', 'Manager'], ['staff', 'Staff']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  const add = el('button', { className: 'btn primary', textContent: 'Add login' });
+  add.addEventListener('click', async () => {
+    const email = em.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Enter a valid email.');
+    const { error: e } = await db.from('store_users').insert({ store_id: st.value, email, role: rl.value });
+    if (e) return toast(/duplicate|unique/i.test(e.message || '') ? 'That email is already on this store.' : 'Could not add the login.');
+    view.textContent = ''; storesTab();
+  });
+  const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
+  card.append(el('div', { className: 'grid-form' }, [fld('Store', st), fld('Email', em), fld('Role', rl), add]));
+  const names = Object.fromEntries(storeList.map((x) => [x.id, x.name]));
+  const t = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Email', 'Role', ''].map((x) => el('th', { textContent: x })))])]);
+  const b = el('tbody'); t.append(b);
+  (data || []).forEach((u) => {
+    const del = el('button', { className: 'btn danger small', textContent: 'Remove' });
+    del.addEventListener('click', async () => { if (!window.confirm('Remove ' + u.email + ' from ' + (names[u.store_id] || 'this store') + '?')) return; const { error: e } = await db.from('store_users').delete().eq('id', u.id); if (e) return toast('Could not remove.'); view.textContent = ''; storesTab(); });
+    b.append(el('tr', {}, [el('td', { textContent: names[u.store_id] || '' }), el('td', { textContent: u.email }), el('td', { textContent: u.role === 'manager' ? 'Manager' : 'Staff' }), el('td', {}, [del])]));
+  });
+  if (!(data || []).length) b.append(el('tr', {}, [el('td', { colSpan: 4, className: 'muted', textContent: 'No store logins yet.' })]));
+  card.append(el('div', { className: 'scroll' }, [t]), el('a', { className: 'btn', href: 'store/', textContent: 'Open the store page', style: 'align-self:flex-start' }));
+}
+
+// Supplier color chart numbers: used by the Color Request Guide on the store page.
+async function colorChartCard() {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Supplier color chart numbers' }),
+    el('p', { className: 'small muted', textContent: 'Which number on the supplier\'s banana color chart (1 to 7) matches each My Banana stage. The store page\'s Color Request Guide uses these to tell a store which color to ask for. Leave blank until set: the guide then says "riper" or "greener" instead of a number.' })]);
+  view.append(card);
+  const { data, error } = await db.from('color_chart').select('stage,chart_color').order('stage');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the color chart numbers.' })); return; }
+  const inputs = STAGES.map((x) => { const r = (data || []).find((d) => d.stage === x.num) || {}; return el('input', { type: 'text', id: 'cc-' + x.num, maxLength: 10, value: r.chart_color || '', placeholder: 'e.g. 3.5' }); });
+  const save = el('button', { className: 'btn primary', textContent: 'Save numbers' });
+  save.addEventListener('click', async () => {
+    for (let i = 0; i < STAGES.length; i++) {
+      const { error: e } = await db.from('color_chart').update({ chart_color: inputs[i].value.trim() || null, updated_at: new Date().toISOString() }).eq('stage', STAGES[i].num);
+      if (e) return toast('Could not save the color chart numbers.');
+    }
+    toast('Color chart numbers saved.', true);
+  });
+  card.append(el('div', { className: 'grid-form' }, STAGES.map((x, i) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: inputs[i].id, textContent: 'Stage ' + x.num + ': ' + x.name }), inputs[i]])).concat([save])));
+  const { data: cs } = await db.from('coach_settings').select('days_per_stage').eq('id', 1).maybeSingle();
+  const dps = el('input', { type: 'number', id: 'cs-dps', min: 0.5, max: 7, step: 0.5, value: cs ? cs.days_per_stage : 2 });
+  const save2 = el('button', { className: 'btn primary', textContent: 'Save' });
+  save2.addEventListener('click', async () => {
+    const v = Number(dps.value);
+    if (!(v >= 0.5 && v <= 7)) return toast('Use a number from 0.5 to 7.');
+    const { error: e } = await db.from('coach_settings').update({ days_per_stage: v, updated_at: new Date().toISOString() }).eq('id', 1);
+    if (e) return toast('Could not save.'); toast('Lead-time setting saved.', true);
+  });
+  card.append(el('h2', { textContent: 'Ripening lead-time guide', style: 'margin-top:8px' }),
+    el('p', { className: 'small muted', textContent: 'About how many days bananas take to move one My Banana stage on a store display. Starting example: 2 days. The chain view\'s lead-time guide uses it.' }),
+    el('div', { className: 'grid-form' }, [el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: 'cs-dps', textContent: 'Days per stage on the display' }), dps]), save2]));
 }
 
 // ---------- store sign-ups (from mybanana.app/join) ----------

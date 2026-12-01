@@ -17,9 +17,10 @@
 
   <!-- 1 Welcome -->
   <section data-screen="welcome" hidden>
-    <header class="bar"><div class="brand">My Banana</div><span class="chip navy">Pilot</span></header>
+    <header class="bar"><div class="brand">My Banana</div><span class="inline" style="gap:8px"><span class="chip navy">Pilot</span><button class="btn small" data-lang-toggle data-no-translate lang="es" style="min-height:40px">Español</button></span></header>
     <div class="body">
       <div class="note" id="session-note" hidden></div>
+      <p class="small muted" id="cobrand" style="text-align:center" hidden data-no-translate></p>
       <img class="hero" src="icons/welcome.jpg" alt="My Banana" width="150" height="150">
       <h1>Check your banana color in seconds</h1>
       <p>Point your phone camera at the bananas. We show which of four color stages they are today.</p>
@@ -137,6 +138,22 @@
         <p class="small" id="res-plan-why"></p>
         <button class="btn small" id="change-plan">Change when I want to eat them</button>
       </div>
+      <div class="card stack" id="res-offer" hidden>
+        <div class="q-head"><span class="label">Store offer</span><span class="chip brass">From your store</span></div>
+        <strong id="offer-title"></strong>
+        <div class="stage-num" id="offer-price"></div>
+        <p class="small" id="offer-details"></p>
+        <p class="small muted">The store sets this offer and its price. It does not change your color result.</p>
+      </div>
+      <fieldset class="card" id="fit-q">
+        <legend>Did you find bananas that fit?</legend>
+        <div class="opts two">
+          <label class="opt"><input type="radio" name="fit" value="match"><span>Yes, found my match</span></label>
+          <label class="opt"><input type="radio" name="fit" value="close"><span>Close enough</span></label>
+          <label class="opt"><input type="radio" name="fit" value="too_green"><span>No, too green</span></label>
+          <label class="opt"><input type="radio" name="fit" value="too_ripe"><span>No, too ripe</span></label>
+        </div>
+      </fieldset>
       <div class="note" id="res-between" hidden></div>
       <div class="card stack" id="res-about">
         <div><span class="label">Good for</span><div id="res-uses"></div></div>
@@ -162,31 +179,34 @@
         </div>
       </fieldset>
       <div class="card stack" id="quality">
-        <div><h2 style="margin:0">See a problem with these bananas?</h2>
-          <p class="small muted" style="margin:4px 0 0">Tell us what you see. It helps the store and the grower handle bananas better. This is your opinion; it does not say who caused it.</p></div>
-        <button class="btn small" id="q-open">Tell us what you see</button>
-        <div class="stack" id="q-form" hidden>
-          <fieldset><legend class="label">Pick all that apply</legend>
-            <div class="opts">
-              <label class="opt"><input type="checkbox" name="qi" value="bruising"><span>Bruising or soft spots</span></label>
-              <label class="opt"><input type="checkbox" name="qi" value="too_many_spots"><span>Too many brown spots</span></label>
-              <label class="opt"><input type="checkbox" name="qi" value="split_peel"><span>Split or broken peel</span></label>
-              <label class="opt"><input type="checkbox" name="qi" value="color_off"><span>Color looks uneven or off</span></label>
-              <label class="opt"><input type="checkbox" name="qi" value="stem_damage"><span>Damaged stems</span></label>
-              <label class="opt"><input type="checkbox" name="qi" value="other"><span>Something else</span></label>
-            </div>
-          </fieldset>
-          <div class="field"><label class="label" for="q-note">Anything to add? (optional)</label>
-            <textarea id="q-note" rows="2" maxlength="300" placeholder="Please do not include names or phone numbers."></textarea></div>
-          <div class="acts"><button class="btn primary small" id="q-send">Send</button><button class="btn small" id="q-cancel">Cancel</button></div>
-          <p class="small muted" style="margin:0">Your report is saved with this scan's photos, store and brand.</p>
-        </div>
-        <div class="note ok" id="q-done" hidden>Thank you. Your report was sent.</div>
+        <div><h2 style="margin:0">How do they look?</h2>
+          <p class="small muted" style="margin:4px 0 0">Pick any that apply. It helps the store and the grower. This is your opinion; it does not say who caused a problem.</p></div>
+        <fieldset><legend class="label">Pick any that apply</legend>
+          <div class="opts">
+            <label class="opt"><input type="checkbox" name="qi" value="looks_great"><span><strong>Looks great</strong></span></label>
+            <label class="opt"><input type="checkbox" name="qi" value="bruising"><span>Bruising or soft spots</span></label>
+            <label class="opt"><input type="checkbox" name="qi" value="too_many_spots"><span>Too many brown spots</span></label>
+            <label class="opt"><input type="checkbox" name="qi" value="split_peel"><span>Split or broken peel</span></label>
+            <label class="opt"><input type="checkbox" name="qi" value="color_off"><span>Color looks uneven or off</span></label>
+            <label class="opt"><input type="checkbox" name="qi" value="stem_damage"><span>Damaged stems</span></label>
+            <label class="opt"><input type="checkbox" name="qi" value="other"><span>Something else</span></label>
+          </div>
+        </fieldset>
+        <div class="field"><label class="label" for="q-note">Anything to add? (optional)</label>
+          <textarea id="q-note" rows="2" maxlength="300" placeholder="Please do not include names or phone numbers."></textarea></div>
       </div>
+      <fieldset class="card" id="home-q">
+        <legend>Are you taking these home?</legend>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="home" value="yes"><span>Yes</span></label>
+          <label class="opt"><input type="radio" name="home" value="no_ripeness"><span>No, wrong ripeness</span></label>
+          <label class="opt"><input type="radio" name="home" value="no_condition"><span>No, condition</span></label>
+        </div>
+      </fieldset>
       <div class="card"><div class="row"><span class="muted">Store</span><span id="res-store"></span></div></div>
     </div>
     <div class="foot">
-      <button class="btn primary" id="save-scan">Save scan</button>
+      <button class="btn primary" id="save-scan">Send and save scan</button>
       <button class="btn" id="scan-again">Scan another bunch</button>
     </div>
   </section>
@@ -214,7 +234,7 @@
     </div>
     <div class="foot">
       <button class="btn primary" id="survey-send">Send answers</button>
-      <button class="btn link small" id="survey-skip" data-go="saved">Skip survey</button>
+      <button class="btn link small" id="survey-skip" data-go="thanks">Skip survey</button>
     </div>
   </section>
 
@@ -228,6 +248,27 @@
     </div>
     <div class="foot">
       <button class="btn primary" data-go="saved">Done</button>
+    </div>
+  </section>
+
+  <!-- Thank you (close the loop) -->
+  <section data-screen="thanks" hidden>
+    <header class="bar"><span></span><div class="brand">My Banana</div><span class="chip navy">Pilot</span></header>
+    <div class="body">
+      <h1>Thanks for telling us what you see.</h1>
+      <p>Your store uses these answers to order the ripeness shoppers want.</p>
+      <div class="card stack" id="thanks-brand" hidden>
+        <div class="q-head"><span class="label" id="thanks-brand-label"></span><span class="chip brass" id="thanks-brand-chip" hidden>Sponsored</span></div>
+        <p id="thanks-brand-text" style="margin:0"></p>
+      </div>
+      <div class="card stack" id="thanks-tip" hidden>
+        <span class="label">Banana tip</span>
+        <div id="thanks-tip-body"></div>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn primary" id="thanks-again">Scan another bunch</button>
+      <button class="btn" data-go="saved">See my saved scans</button>
     </div>
   </section>
 

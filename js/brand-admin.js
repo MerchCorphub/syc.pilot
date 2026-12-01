@@ -29,7 +29,7 @@ const fail = (error, what) => toast((what || 'That did not save') + ': ' + ((err
 
 const LABELS = {
   rel: { directory_only: 'Directory Only', prospect: 'Prospect', pilot_proposed: 'Pilot Proposed', pilot_active: 'Pilot Active', licensed_partner: 'Licensed Partner', expired: 'Expired', suspended: 'Suspended' },
-  kind: { overview: 'Brand overview', article: 'Educational article', ripeness: 'Ripeness tip', storage: 'Storage tip', recipe: 'Recipe', video: 'Video', faq: 'FAQ', image: 'Approved image', resource: 'External resource', waste: 'Food waste tip', website: 'Official website link' },
+  kind: { overview: 'Brand overview', article: 'Educational article', ripeness: 'Ripeness tip', storage: 'Storage tip', recipe: 'Recipe', video: 'Video', faq: 'FAQ', image: 'Approved image', resource: 'External resource', waste: 'Food waste tip', website: 'Official website link', thank_you: 'Thank-you message (after a shopper answers)' },
   wf: { draft: 'Draft', pending_review: 'Pending Review', approved: 'Approved', published: 'Published', archived: 'Archived' },
   freq: { free: 'Free', one_time: 'One-time', monthly: 'Monthly', annual: 'Annual' },
   pkind: { free: 'Free listing', pilot: 'Pilot', license: 'License', campaign: 'Campaign', other: 'Other' },

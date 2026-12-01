@@ -3,6 +3,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, READER_VERSION, STAGES, SCAN, SESSION_MS, DISTANCE, EATING } from './config.js';
 import { readSource, knnReady, estimateDistance, peelProfile } from './reader.js';
 import { classify, effectiveRefs, isDim } from './classify.js';
+import { startI18n, getLang } from './i18n.js';
 
 // Shoppers are never signed in; keep this client separate from any admin session.
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -96,7 +97,8 @@ function endSession(note) {
 }
 const STARTS_WORK = ['register', 'store', 'brand', 'eat', 'scan'];
 let sessionLogged = false;  // one anonymous session_started event per session
-let brand = null;           // the brand picked for this session (optional): { id, name, sponsored } or null
+let brand = null;           // the brand for this session (optional): { id, name } or null
+let brandFromStore = false; // true when the brand came from the store's setup, not the shopper
 
 // ---- Ready When You Are: the shopper's eating plan, kept for this session only ----
 let eatTime = null;         // desiredEatingTime: today | tomorrow | 2_3_days | later_this_week
@@ -125,6 +127,7 @@ function go(name) {
   if (name === 'scan') startScanScreen();
   if (name === 'survey') showSurvey();
   if (name === 'saved') showSaved();
+  if (name === 'thanks') showThanks();
   window.scrollTo(0, 0);
 }
 document.addEventListener('click', (e) => {
@@ -158,7 +161,7 @@ async function showStores() {
   const list = $('store-list');
   if (!stores) {
     list.textContent = 'Loading stores…';
-    const { data, error } = await db.from('stores').select('id,name,city,state,zip').eq('active', true).order('name');
+    const { data, error } = await db.from('stores').select('id,name,city,state,zip,brand_id').eq('active', true).order('name');
     stores = error ? [] : (data || []);
   }
   drawStores();
@@ -186,7 +189,7 @@ function syncTyped() {
 }
 $('store-list').addEventListener('change', syncTyped);
 $('store-search').addEventListener('input', drawStores);
-$('store-next').addEventListener('click', () => {
+$('store-next').addEventListener('click', async () => {
   const v = (document.querySelector('input[name=store]:checked') || {}).value;
   if (!v) { toast('Please pick your store.'); return; }
   if (v === 'other') {
@@ -195,12 +198,27 @@ $('store-next').addEventListener('click', () => {
     state.store = { id: null, name: typed, typed };
   } else {
     const s = stores.find((x) => x.id === v);
-    state.store = { id: s.id, name: s.name, typed: null };
+    state.store = { id: s.id, name: s.name, typed: null, brandId: s.brand_id || null };
   }
   save();
   eatReturn = false;
-  go('brand');
+  // A store set up with its banana brand: use it and skip the brand question. Otherwise ask (backup).
+  loadCobrand();
+  const sb = await storeBrand();
+  if (sb) { brand = sb; brandFromStore = true; logEvent('brand_from_store'); go('eat'); }
+  else { brandFromStore = false; go('brand'); }
 });
+
+// ---- co-branding: a producer that licenses My Banana for its customers is named at its stores ----
+let cobrand = null;
+async function loadCobrand() {
+  cobrand = null; $('cobrand').hidden = true;
+  if (!state.store || !state.store.id) return;
+  try {
+    const { data } = await db.rpc('store_cobrand', { p_store: state.store.id });
+    if (data) { cobrand = String(data).slice(0, 60); $('cobrand').textContent = 'My Banana · ' + cobrand; $('cobrand').hidden = false; }
+  } catch (e) { /* no co-branding */ }
+}
 
 // ---- reference library (what the reader has learned) ----
 let lib = null, libAt = 0;
@@ -233,13 +251,22 @@ function logEvent(event, extra) {
     session_id: sessionId, store_id: state.store ? state.store.id : null, brand_id: brand ? brand.id : null, event,
   }, extra || {})).then(() => {}, () => {});
 }
+async function loadBrands() {
+  if (brands) return brands;
+  const { data, error } = await db.from('brands').select('id,name,kind').eq('active', true).order('sort');
+  brands = error ? null : (data || []);
+  return brands || [];
+}
+async function storeBrand() {
+  const id = state.store && state.store.brandId;
+  if (!id) return null;
+  const b = (await loadBrands()).find((x) => x.id === id);
+  return b ? { id: b.id, name: b.name } : null;
+}
 async function showBrands() {
   const list = $('brand-list');
-  if (!brands) {
-    list.textContent = 'Loading brands…';
-    const { data, error } = await db.from('brands').select('id,name,kind').eq('active', true).order('sort');
-    brands = error ? [] : (data || []);
-  }
+  if (!brands) { list.textContent = 'Loading brands…'; await loadBrands(); }
+  if (!brands) brands = [];
   $('brand-search').value = '';
   drawBrands();
 }
@@ -279,7 +306,9 @@ async function loadEducation() {
   if (error) return null;
   const all = data || [];
   const own = brand ? all.filter((x) => x.brand_id === brand.id) : [];
-  const edu = { sponsored: own.length > 0, items: own.length ? own : all.filter((x) => !x.brand_id) };
+  const chosen = own.length ? own : all.filter((x) => !x.brand_id);
+  // The brand's thank-you message is kept apart: it only shows on the thank-you screen.
+  const edu = { sponsored: own.length > 0, items: chosen.filter((x) => x.kind !== 'thank_you'), thanks: chosen.find((x) => x.kind === 'thank_you') || null };
   eduCache[key] = edu;
   return edu;
 }
@@ -351,7 +380,7 @@ function showEat() {
   $('eat-next').textContent = eatReturn ? 'Update My Result' : 'Continue to Scan';
 }
 $('eat-list').addEventListener('change', () => { $('eat-next').disabled = !document.querySelector('input[name=eat]:checked'); });
-$('eat-back').addEventListener('click', () => { if (eatReturn && current) { eatReturn = false; go('result'); } else go('brand'); });
+$('eat-back').addEventListener('click', () => { if (eatReturn && current) { eatReturn = false; go('result'); } else go(brandFromStore ? 'store' : 'brand'); });
 $('eat-next').addEventListener('click', async () => {
   const v = (document.querySelector('input[name=eat]:checked') || {}).value;
   if (!v) return;
@@ -696,6 +725,7 @@ function showResult() {
   });
   drawPlan();
   drawEducation();
+  drawOffer();
   // more about this color
   $('res-between').hidden = !current.between;
   if (current.between) $('res-between').textContent = 'Your bananas are between Stage ' + Math.min(s.num, current.second.num) + ' and Stage ' + Math.max(s.num, current.second.num) + '. They lean toward Stage ' + s.num + ': ' + s.name + '.';
@@ -715,32 +745,57 @@ function showResult() {
   resetQuality();
   go('result');
 }
-// ---- quality report: the shopper's opinion of what they see, one per scan ----
-const QUALITY_LABELS = { bruising: 'Bruising or soft spots', too_many_spots: 'Too many brown spots', split_peel: 'Split or broken peel', color_off: 'Color looks uneven or off', stem_damage: 'Damaged stems', other: 'Something else' };
+// ---- store offer: one sale or markdown from the shopper's store, matched to the stage scanned ----
+// The store writes it; it never changes the color reading or the plan match.
+async function drawOffer() {
+  const box = $('res-offer'); box.hidden = true;
+  const forScan = current;
+  if (!state.store || !state.store.id) return;
+  const { data, error } = await db.from('store_offers').select('id,title,details,price_text,stages,created_at').eq('store_id', state.store.id).order('created_at', { ascending: false });
+  if (error || !data || current !== forScan || !current) return;
+  const n = current.stage.num;
+  const o = data.find((x) => x.stages && x.stages.includes(n)) || data.find((x) => !x.stages || !x.stages.length);
+  if (!o) return;
+  $('offer-title').textContent = o.title;
+  $('offer-price').textContent = o.price_text || ''; $('offer-price').hidden = !o.price_text;
+  $('offer-details').textContent = o.details || ''; $('offer-details').hidden = !o.details;
+  box.hidden = false;
+  if (!current.offerLogged) { current.offerLogged = true; logEvent('offer_shown', { offer_id: o.id, stage: n }); }
+}
+
+// ---- the result questions: fit, how they look, taking home ----
+// "How do they look?" is the shopper's opinion, one report per scan. "Looks great" counts as feedback too.
 function resetQuality() {
-  const sent = current && current.qualitySent;
-  $('q-open').hidden = !!sent; $('q-form').hidden = true; $('q-done').hidden = !sent;
-  document.querySelectorAll('input[name=qi]').forEach((i) => { i.checked = false; });
+  document.querySelectorAll('input[name=qi], input[name=fit], input[name=home]').forEach((i) => { i.checked = false; });
   $('q-note').value = '';
 }
-$('q-open').addEventListener('click', () => { $('q-open').hidden = true; $('q-form').hidden = false; });
-$('q-cancel').addEventListener('click', () => { $('q-form').hidden = true; $('q-open').hidden = false; });
-$('q-send').addEventListener('click', async () => {
-  if (!current) return;
+// "Looks great" and a problem don't go together: picking one clears the other.
+document.querySelectorAll('input[name=qi]').forEach((i) => i.addEventListener('change', () => {
+  if (!i.checked) return;
+  if (i.value === 'looks_great') document.querySelectorAll('input[name=qi]').forEach((x) => { if (x !== i) x.checked = false; });
+  else { const g = document.querySelector('input[name=qi][value=looks_great]'); if (g) g.checked = false; }
+}));
+const picked = (name) => (document.querySelector('input[name=' + name + ']:checked') || {}).value || null;
+async function sendAnswers() {
+  if (!current) return true;
+  const fit = picked('fit'), home = picked('home');
+  const jobs = [];
+  if ((fit || home) && !current.answersSent) {
+    jobs.push(db.rpc('record_scan_answers', { p_scan_id: current.scanId, p_device_id: state.deviceId, p_fit: fit, p_take_home: home })
+      .then((r) => { if (!r.error) { current.answersSent = true; logEvent('result_answers'); } return !r.error; }));
+  }
   const issues = [...document.querySelectorAll('input[name=qi]:checked')].map((i) => i.value);
-  if (!issues.length) return toast('Pick at least one thing you see.');
-  const note = $('q-note').value.trim().slice(0, 300) || null;
-  $('q-send').disabled = true;
-  const { error } = await db.from('quality_reports').insert({
-    scan_id: current.scanId, device_id: state.deviceId, session_id: sessionId,
-    store_id: state.store ? state.store.id || null : null, store_name_typed: state.store ? state.store.typed || null : null,
-    brand_id: brand ? brand.id : null, stage: current.stage.num, issues, note, ...phoneClock(),
-  });
-  $('q-send').disabled = false;
-  if (error && !/duplicate|unique/i.test(error.message || '')) return toast('Could not send. Check your connection and try again.');
-  current.qualitySent = true;
-  $('q-form').hidden = true; $('q-done').hidden = false;
-});
+  if (issues.length && !current.qualitySent) {
+    const note = $('q-note').value.trim().slice(0, 300) || null;
+    jobs.push(db.from('quality_reports').insert({
+      scan_id: current.scanId, device_id: state.deviceId, session_id: sessionId,
+      store_id: state.store ? state.store.id || null : null, store_name_typed: state.store ? state.store.typed || null : null,
+      brand_id: brand ? brand.id : null, stage: current.stage.num, issues, note, ...phoneClock(),
+    }).then((r) => { const ok = !r.error || /duplicate|unique/i.test(r.error.message || ''); if (ok) current.qualitySent = true; return ok; }));
+  }
+  const res = await Promise.all(jobs);
+  return res.every(Boolean);
+}
 document.querySelectorAll('input[name=match]').forEach((i) => i.addEventListener('change', () => {
   $('match-stage-wrap').hidden = (document.querySelector('input[name=match]:checked') || {}).value !== 'no';
 }));
@@ -756,18 +811,21 @@ async function sendFeedback(saved) {
 }
 $('save-scan').addEventListener('click', async () => {
   if (!current) return;
+  if (!picked('fit')) { toast('Please answer: Did you find bananas that fit?'); $('fit-q').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  if (!picked('home')) { toast('Please answer: Are you taking these home?'); $('home-q').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   $('save-scan').disabled = true;
-  const ok = await sendFeedback(true);
+  const ok = (await sendFeedback(true)) && (await sendAnswers());
   $('save-scan').disabled = false;
   if (!ok) { toast('Could not save. Check your connection and try again.'); return; }
   state.scans.unshift({ id: current.scanId, stage: current.stage.num, store: current.store, at: Date.now(), survey: false });
   state.scans = state.scans.slice(0, 50); save();
   justSaved = true;
-  go(sessionSurveyDone ? 'saved' : 'survey');     // one survey per session
+  go(sessionSurveyDone ? 'thanks' : 'survey');    // one survey per session, then the thank-you
 });
 $('change-plan').addEventListener('click', () => { eatReturn = true; go('eat'); });
 $('scan-again').addEventListener('click', async () => {
   if (current && document.querySelector('input[name=match]:checked')) await sendFeedback(false);
+  if (current) await sendAnswers();      // keep whatever the shopper already answered
   go('scan');
 });
 
@@ -839,7 +897,7 @@ async function showPilotSurvey() {
   const form = $('survey-form');
   sponsor = null; sponsorQs = [];
   questions = await loadPilotQuestions();
-  if (!questions.length) { go('saved'); return; }
+  if (!questions.length) { go('thanks'); return; }
   $('survey-title').textContent = 'Scan saved. ' + (questions.length === 1 ? 'One quick question' : questions.length + ' quick questions');
   form.textContent = '';
   drawQuestions(form, questions, 'q_', 0);
@@ -922,7 +980,7 @@ $('survey-send').addEventListener('click', async () => {
   if (result && (result.status === 'already' || result.status === 'closed' || result.status === 'expired')) {
     toast(result.status === 'already' ? 'Thank you. This phone already took part in this survey.' : 'Thank you. This survey has just closed, so no reward could be issued.');
   }
-  go('saved');
+  go('thanks');
 });
 
 // ---- coupon ----
@@ -959,6 +1017,27 @@ async function drawCoupons() {
   } catch (e) { /* show what the phone has */ }
 }
 
+// ---- thank you: the brand's message (when it has one) and a tip for the stage scanned ----
+async function showThanks() {
+  $('thanks-brand').hidden = true; $('thanks-tip').hidden = true;
+  const forScan = current;
+  const edu = await loadEducation();
+  if (current !== forScan || !edu) return;
+  const own = edu.sponsored ? edu.thanks : null;
+  if (own) {
+    $('thanks-brand-label').textContent = 'A note from ' + brand.name;
+    $('thanks-brand-chip').hidden = false;
+    $('thanks-brand-text').textContent = [own.title, own.body].filter(Boolean).join(' ');
+    $('thanks-brand').hidden = false;
+  }
+  const usable = edu.items.filter(fits);
+  const tip = (current && usable.find((x) => (x.kind === 'storage' || x.kind === 'ripeness') && x.stages && x.stages.includes(current.stage.num)))
+    || usable.find((x) => x.kind === 'storage') || usable.find((x) => x.kind === 'ripeness');
+  if (tip) { const b = $('thanks-tip-body'); b.textContent = ''; b.append(eduItem(tip)); $('thanks-tip').hidden = false; }
+  logEvent('thanks_shown', { sponsored: !!own });
+}
+$('thanks-again').addEventListener('click', () => go('scan'));
+
 // ---- saved scans ----
 function showSaved() {
   $('saved-thanks').hidden = !justSaved; justSaved = false;
@@ -991,6 +1070,8 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 $('install-now').addEventListener('click', async () => { if (installEvent) { installEvent.prompt(); installEvent = null; $('install-now').hidden = true; } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+startI18n();
+if (state.store && state.store.id) loadCobrand();
 go('welcome');
 
 // Patent notice on every shopper screen
