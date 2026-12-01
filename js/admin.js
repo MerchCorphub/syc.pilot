@@ -975,15 +975,17 @@ async function storesTab() {
   });
   const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Add a store' }), el('div', { className: 'grid-form' }, [fld('Store name', f.name), fld('Retailer or chain', f.retailer), fld('City', f.city), fld('State', f.state), fld('ZIP', f.zip), add])]));
-  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'Brand sold', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
+  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'Brand sold', 'Store offers', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
   const body = el('tbody'); table.append(body);
   (data || []).forEach((s) => {
     const on = el('input', { type: 'checkbox', checked: s.active, ariaLabel: 'Show ' + s.name + ' to shoppers' });
     on.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ active: on.checked }).eq('id', s.id); if (e) { on.checked = !on.checked; toast('Could not change the store.'); } });
     const ret = el('input', { type: 'text', value: s.retailer || '', maxLength: 80, ariaLabel: 'Retailer for ' + s.name, style: 'min-width:120px' });
     ret.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ retailer: ret.value.trim() || null }).eq('id', s.id); if (e) toast('Could not save the retailer.'); });
-    const br = el('select', { ariaLabel: 'Banana brand sold at ' + s.name }, [el('option', { value: '', textContent: 'Not set', selected: !s.brand_id })].concat(brandOpts.map((b) => el('option', { value: b.id, textContent: b.name, selected: s.brand_id === b.id }))));
+    const br = el('select', { ariaLabel: 'Banana brand sold at ' + s.name, style: 'min-width:150px' }, [el('option', { value: '', textContent: 'Not set', selected: !s.brand_id })].concat(brandOpts.map((b) => el('option', { value: b.id, textContent: b.name, selected: s.brand_id === b.id }))));
     br.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ brand_id: br.value || null }).eq('id', s.id); if (e) { br.value = s.brand_id || ''; toast('Could not save the brand.'); } else s.brand_id = br.value || null; });
+    const offers = el('select', { ariaLabel: 'Store offers for ' + s.name, style: 'min-width:180px' }, [['off', 'Off'], ['included', 'Included in plan'], ['paid', 'Paid add-on (on)']].map(([v, t]) => el('option', { value: v, textContent: t, selected: (s.offers_mode || 'off') === v })));
+    offers.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ offers_mode: offers.value }).eq('id', s.id); if (e) { offers.value = s.offers_mode || 'off'; toast('Could not change store offers.'); } else s.offers_mode = offers.value; });
     const perm = el('input', { type: 'checkbox', checked: !!s.brands_may_see, ariaLabel: 'Brands may see the name of ' + s.name });
     perm.addEventListener('change', async () => {
       if (perm.checked && !window.confirm('Only tick this if ' + s.name + ' has given permission for producers to see its name in brand reports. Continue?')) { perm.checked = false; return; }
@@ -996,10 +998,65 @@ async function storesTab() {
       if (e) return toast('Could not delete the store.');
       view.textContent = ''; storesTab();
     });
-    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', {}, [br]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
+    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', {}, [br]), el('td', {}, [offers]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
   });
-  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 9, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
+  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 10, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
   view.append(el('div', { className: 'card' }, [el('div', { className: 'scroll' }, [table])]));
+  view.append(el('p', { className: 'small muted', textContent: 'Store offers: Off hides them. "Included in plan" and "Paid add-on (on)" both let the store post sales and markdowns; set it back to Off to switch a paid add-on off.' }));
+  await storeLoginsCard(data || []);
+  await colorChartCard();
+}
+
+// Store logins: the store page (mybanana.app/store) opens only for emails added here, and only for that store.
+async function storeLoginsCard(storeList) {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Store logins' }),
+    el('p', { className: 'small muted', textContent: 'Add the email of each person who should use the Banana Coach store page at mybanana.app/store. They create an account there with that email, confirm it, and see only their store.' })]);
+  view.append(card);
+  if (!storeList.length) { card.append(el('p', { className: 'muted', textContent: 'Add a store first.' })); return; }
+  const { data, error } = await db.from('store_users').select('id,store_id,email,role,created_at').order('created_at');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load store logins.' })); return; }
+  const st = el('select', { id: 'su-store' }, storeList.map((x) => el('option', { value: x.id, textContent: x.name })));
+  const em = el('input', { type: 'email', id: 'su-email', maxLength: 254, placeholder: 'name@store.com' });
+  const rl = el('select', { id: 'su-role' }, [['manager', 'Manager'], ['staff', 'Staff']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  const add = el('button', { className: 'btn primary', textContent: 'Add login' });
+  add.addEventListener('click', async () => {
+    const email = em.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Enter a valid email.');
+    const { error: e } = await db.from('store_users').insert({ store_id: st.value, email, role: rl.value });
+    if (e) return toast(/duplicate|unique/i.test(e.message || '') ? 'That email is already on this store.' : 'Could not add the login.');
+    view.textContent = ''; storesTab();
+  });
+  const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
+  card.append(el('div', { className: 'grid-form' }, [fld('Store', st), fld('Email', em), fld('Role', rl), add]));
+  const names = Object.fromEntries(storeList.map((x) => [x.id, x.name]));
+  const t = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Email', 'Role', ''].map((x) => el('th', { textContent: x })))])]);
+  const b = el('tbody'); t.append(b);
+  (data || []).forEach((u) => {
+    const del = el('button', { className: 'btn danger small', textContent: 'Remove' });
+    del.addEventListener('click', async () => { if (!window.confirm('Remove ' + u.email + ' from ' + (names[u.store_id] || 'this store') + '?')) return; const { error: e } = await db.from('store_users').delete().eq('id', u.id); if (e) return toast('Could not remove.'); view.textContent = ''; storesTab(); });
+    b.append(el('tr', {}, [el('td', { textContent: names[u.store_id] || '' }), el('td', { textContent: u.email }), el('td', { textContent: u.role === 'manager' ? 'Manager' : 'Staff' }), el('td', {}, [del])]));
+  });
+  if (!(data || []).length) b.append(el('tr', {}, [el('td', { colSpan: 4, className: 'muted', textContent: 'No store logins yet.' })]));
+  card.append(el('div', { className: 'scroll' }, [t]), el('a', { className: 'btn', href: 'store/', textContent: 'Open the store page', style: 'align-self:flex-start' }));
+}
+
+// Supplier color chart numbers: used by the Color Request Guide on the store page.
+async function colorChartCard() {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Supplier color chart numbers' }),
+    el('p', { className: 'small muted', textContent: 'Which number on the supplier\'s banana color chart (1 to 7) matches each My Banana stage. The store page\'s Color Request Guide uses these to tell a store which color to ask for. Leave blank until set: the guide then says "riper" or "greener" instead of a number.' })]);
+  view.append(card);
+  const { data, error } = await db.from('color_chart').select('stage,chart_color').order('stage');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the color chart numbers.' })); return; }
+  const inputs = STAGES.map((x) => { const r = (data || []).find((d) => d.stage === x.num) || {}; return el('input', { type: 'text', id: 'cc-' + x.num, maxLength: 10, value: r.chart_color || '', placeholder: 'e.g. 3.5' }); });
+  const save = el('button', { className: 'btn primary', textContent: 'Save numbers' });
+  save.addEventListener('click', async () => {
+    for (let i = 0; i < STAGES.length; i++) {
+      const { error: e } = await db.from('color_chart').update({ chart_color: inputs[i].value.trim() || null, updated_at: new Date().toISOString() }).eq('stage', STAGES[i].num);
+      if (e) return toast('Could not save the color chart numbers.');
+    }
+    toast('Color chart numbers saved.', true);
+  });
+  card.append(el('div', { className: 'grid-form' }, STAGES.map((x, i) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: inputs[i].id, textContent: 'Stage ' + x.num + ': ' + x.name }), inputs[i]])).concat([save])));
 }
 
 // ---------- store sign-ups (from mybanana.app/join) ----------

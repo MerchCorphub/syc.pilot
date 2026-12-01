@@ -712,6 +712,7 @@ function showResult() {
   });
   drawPlan();
   drawEducation();
+  drawOffer();
   // more about this color
   $('res-between').hidden = !current.between;
   if (current.between) $('res-between').textContent = 'Your bananas are between Stage ' + Math.min(s.num, current.second.num) + ' and Stage ' + Math.max(s.num, current.second.num) + '. They lean toward Stage ' + s.num + ': ' + s.name + '.';
@@ -731,6 +732,24 @@ function showResult() {
   resetQuality();
   go('result');
 }
+// ---- store offer: one sale or markdown from the shopper's store, matched to the stage scanned ----
+// The store writes it; it never changes the color reading or the plan match.
+async function drawOffer() {
+  const box = $('res-offer'); box.hidden = true;
+  const forScan = current;
+  if (!state.store || !state.store.id) return;
+  const { data, error } = await db.from('store_offers').select('id,title,details,price_text,stages,created_at').eq('store_id', state.store.id).order('created_at', { ascending: false });
+  if (error || !data || current !== forScan || !current) return;
+  const n = current.stage.num;
+  const o = data.find((x) => x.stages && x.stages.includes(n)) || data.find((x) => !x.stages || !x.stages.length);
+  if (!o) return;
+  $('offer-title').textContent = o.title;
+  $('offer-price').textContent = o.price_text || ''; $('offer-price').hidden = !o.price_text;
+  $('offer-details').textContent = o.details || ''; $('offer-details').hidden = !o.details;
+  box.hidden = false;
+  if (!current.offerLogged) { current.offerLogged = true; logEvent('offer_shown', { offer_id: o.id, stage: n }); }
+}
+
 // ---- the result questions: fit, how they look, taking home ----
 // "How do they look?" is the shopper's opinion, one report per scan. "Looks great" counts as feedback too.
 function resetQuality() {
