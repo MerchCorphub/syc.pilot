@@ -74,7 +74,7 @@ async function loadData() {
   let q = db.from('scan_attempts').select(
     'id,created_at,phone_time,phone_timezone,result,failure_reason,try_anyway,device_id,shopper_id,store_id,store_name_typed,session_id,eating_time,brand_id,' +
     'devices(phone_model,os,browser),stores(name),brands(name),' +
-    'scans(id,stage,saved,shopper_match,shopper_stage,reader_version,color_values,eating_time,match_category,scan_photos(id,storage_path,photo_deleted_at))'
+    'scans(id,stage,saved,shopper_match,shopper_stage,reader_version,color_values,eating_time,match_category,fit_answer,take_home,scan_photos(id,storage_path,photo_deleted_at))'
   ).order('created_at', { ascending: false }).limit(5000);
   let a = db.from('survey_answers').select('id,question_id,question_text_asked,answer,scan_id,created_at').order('created_at', { ascending: false }).limit(10000);
   if (from) { q = q.gte('created_at', from.toISOString()); a = a.gte('created_at', from.toISOString()); }
@@ -294,13 +294,13 @@ async function openPhoto(path) {
 function exportCsv(rows) {
   const answered = new Set(cache.answers.map((a) => a.scan_id));
   const head = ['phone_date_time', 'phone_timezone', 'server_time_utc', 'attempt_id', 'scan_id', 'store', 'result', 'failure_reason', 'stage', 'stage_name',
-    'brand', 'eating_plan', 'plan_match', 'session_id', 'saved', 'shopper_check', 'shopper_stage', 'confidence', 'hue', 'phone_model', 'system', 'browser', 'registered', 'try_anyway', 'survey_done', 'photo_paths'];
+    'brand', 'eating_plan', 'plan_match', 'found_fit', 'taking_home', 'session_id', 'saved', 'shopper_check', 'shopper_stage', 'confidence', 'hue', 'phone_model', 'system', 'browser', 'registered', 'try_anyway', 'survey_done', 'photo_paths'];
   const cell = (v) => { let s = v === null || v === undefined ? '' : String(v); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const lines = [head.join(',')].concat(rows.map((r) => {
     const s = r.scan || {}; const d = r.devices || {}; const cv = s.color_values || {};
     const st = STAGES.find((x) => x.num === s.stage);
     return [fmt(r.phone_time || r.created_at, r.phone_timezone), r.phone_timezone, r.created_at, r.id, s.id, r.storeLabel, r.result, r.failure_reason, s.stage, st ? st.name : '',
-      r.brands ? r.brands.name : '', s.eating_time || r.eating_time, s.match_category, r.session_id,
+      r.brands ? r.brands.name : '', s.eating_time || r.eating_time, s.match_category, s.fit_answer, s.take_home, r.session_id,
       s.id ? (s.saved ? 'yes' : 'no') : '', s.shopper_match === null || s.shopper_match === undefined ? '' : s.shopper_match ? 'agreed' : 'disagreed', s.shopper_stage, cv.confidence, cv.hue,
       d.phone_model, d.os, d.browser, r.shopper_id ? 'yes' : 'no', r.try_anyway ? 'yes' : 'no', s.id && answered.has(s.id) ? 'yes' : 'no',
       (s.scan_photos || []).filter((p) => !p.photo_deleted_at).map((p) => p.storage_path).join(' ')].map(cell).join(',');
@@ -310,7 +310,7 @@ function exportCsv(rows) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const QUALITY = { bruising: 'Bruising or soft spots', too_many_spots: 'Too many brown spots', split_peel: 'Split or broken peel', color_off: 'Color looks uneven or off', stem_damage: 'Damaged stems', other: 'Something else' };
+const QUALITY = { looks_great: 'Looks great', bruising: 'Bruising or soft spots', too_many_spots: 'Too many brown spots', split_peel: 'Split or broken peel', color_off: 'Color looks uneven or off', stem_damage: 'Damaged stems', other: 'Something else' };
 function qualityRows() {
   const storeName = Object.fromEntries(cache.stores.map((s) => [s.id, s.name]));
   const photosBy = {};
@@ -959,11 +959,12 @@ async function addSamples(stage, input) {
 // ---------- stores ----------
 async function storesTab() {
   view.append(el('p', { className: 'muted', textContent: 'Loading stores…' }));
-  const { data, error } = await db.from('stores').select('*').order('name');
+  const [{ data, error }, brandRes] = await Promise.all([db.from('stores').select('*').order('name'), db.from('brands').select('id,name').eq('active', true).order('sort')]);
+  const brandOpts = brandRes.data || [];
   view.textContent = '';
   if (error) { view.append(el('div', { className: 'note err', textContent: 'Could not load the stores.' })); return; }
   view.append(el('div', { className: 'stack' }, [el('h1', { textContent: 'Pilot stores' }),
-    el('p', { className: 'muted', textContent: 'Shoppers pick from this list before they scan. Stores that are turned off are hidden from shoppers. Set the retailer so stores group into retailer reports. Tick "Brands may see store name" only when the store has given permission; otherwise producer reports combine it with other unnamed stores.' })]));
+    el('p', { className: 'muted', textContent: 'Shoppers pick from this list before they scan. Stores that are turned off are hidden from shoppers. Set the retailer so stores group into retailer reports. Set the banana brand the store sells: shoppers at that store are not asked for a brand. Leave it as "Not set" and shoppers pick a brand themselves. Tick "Brands may see store name" only when the store has given permission; otherwise producer reports combine it with other unnamed stores.' })]));
   const f = { name: el('input', { type: 'text', id: 's-name', maxLength: 120 }), retailer: el('input', { type: 'text', id: 's-retailer', maxLength: 80, placeholder: 'e.g. Kroger' }), city: el('input', { type: 'text', id: 's-city', maxLength: 80 }), state: el('input', { type: 'text', id: 's-state', maxLength: 20 }), zip: el('input', { type: 'text', id: 's-zip', maxLength: 10 }) };
   const add = el('button', { className: 'btn primary', textContent: 'Add store' });
   add.addEventListener('click', async () => {
@@ -974,13 +975,15 @@ async function storesTab() {
   });
   const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Add a store' }), el('div', { className: 'grid-form' }, [fld('Store name', f.name), fld('Retailer or chain', f.retailer), fld('City', f.city), fld('State', f.state), fld('ZIP', f.zip), add])]));
-  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
+  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'Brand sold', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
   const body = el('tbody'); table.append(body);
   (data || []).forEach((s) => {
     const on = el('input', { type: 'checkbox', checked: s.active, ariaLabel: 'Show ' + s.name + ' to shoppers' });
     on.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ active: on.checked }).eq('id', s.id); if (e) { on.checked = !on.checked; toast('Could not change the store.'); } });
     const ret = el('input', { type: 'text', value: s.retailer || '', maxLength: 80, ariaLabel: 'Retailer for ' + s.name, style: 'min-width:120px' });
     ret.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ retailer: ret.value.trim() || null }).eq('id', s.id); if (e) toast('Could not save the retailer.'); });
+    const br = el('select', { ariaLabel: 'Banana brand sold at ' + s.name }, [el('option', { value: '', textContent: 'Not set', selected: !s.brand_id })].concat(brandOpts.map((b) => el('option', { value: b.id, textContent: b.name, selected: s.brand_id === b.id }))));
+    br.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ brand_id: br.value || null }).eq('id', s.id); if (e) { br.value = s.brand_id || ''; toast('Could not save the brand.'); } else s.brand_id = br.value || null; });
     const perm = el('input', { type: 'checkbox', checked: !!s.brands_may_see, ariaLabel: 'Brands may see the name of ' + s.name });
     perm.addEventListener('change', async () => {
       if (perm.checked && !window.confirm('Only tick this if ' + s.name + ' has given permission for producers to see its name in brand reports. Continue?')) { perm.checked = false; return; }
@@ -993,9 +996,9 @@ async function storesTab() {
       if (e) return toast('Could not delete the store.');
       view.textContent = ''; storesTab();
     });
-    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
+    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', {}, [br]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
   });
-  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 8, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
+  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 9, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
   view.append(el('div', { className: 'card' }, [el('div', { className: 'scroll' }, [table])]));
 }
 
