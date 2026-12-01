@@ -1008,6 +1008,22 @@ async function storesTab() {
   await partnerLoginsCard(brandOpts);
   await producerOptionsCard();
   await colorChartCard();
+  emailTestCard();
+}
+
+// Email notices for quality concerns: send a test to the signed-in admin.
+function emailTestCard() {
+  const btn = el('button', { className: 'btn primary', textContent: 'Send me a test email', style: 'align-self:flex-start' });
+  const out = el('p', { className: 'small muted' });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true; out.textContent = 'Sending…';
+    const { data, error } = await db.functions.invoke('notify-concern', { body: { event: 'test' } });
+    btn.disabled = false;
+    out.textContent = error ? 'Could not reach the email function.' : data && data.sent ? 'Sent. Check your inbox (and spam folder).' : (data && data.reason) || 'Not sent.';
+  });
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Email notices' }),
+    el('p', { className: 'small muted', textContent: 'Quality-concern emails go to the brand\'s quality team when a concern arrives, and to the sender when the brand replies. They are sent from the Gmail address saved in Supabase (secrets GMAIL_USER and GMAIL_APP_PASSWORD).' }),
+    btn, out]));
 }
 
 const fieldOf = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
