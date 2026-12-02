@@ -77,14 +77,14 @@ async function deliver(gUser: string | undefined, gPass: string | undefined, key
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: Deno.env.get('NOTIFY_FROM') ?? 'My Banana <notification@mybanana.app>', reply_to: Deno.env.get('NOTIFY_REPLY_TO') ?? 'support@mybanana.app', to, subject, text }),
     });
-    if (!r.ok) return { sent: false, reason: 'The email service refused the message (' + r.status + ').' };
-    return { sent: true, count: to.length };
+    if (!r.ok) return { sent: false, via: 'resend', reason: 'Resend refused the message (' + r.status + '). Check that mybanana.app is verified in Resend and the key has sending access.' };
+    return { sent: true, via: 'resend', count: to.length };
   }
   if (gUser && gPass) {
     try {
       const mail = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: gUser, pass: gPass } });
       await mail.sendMail({ from: `My Banana <${gUser}>`, to: to.join(', '), subject, text });
-      return { sent: true, count: to.length };
+      return { sent: true, via: 'gmail', count: to.length };
     } catch (_e) {
       return { sent: false, reason: 'Gmail refused the message. Check the app password.' };
     }
