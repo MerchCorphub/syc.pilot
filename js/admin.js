@@ -1,7 +1,7 @@
 // Scan Your Color pilot: admin pages (sign-in required)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, SCAN, READER, EATING } from './config.js';
-import { readSource } from './reader.js';
+import { readSource, REFS } from './reader.js';
 import { effectiveRefs } from './classify.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -831,6 +831,7 @@ async function libraryTab() {
       el('p', { className: 'muted', textContent: 'Staff pictures teach the reader what each stage looks like. Shopper scans the shopper agreed with are added automatically, at a lower weight. Staff pictures start shaping a stage\'s color from the first one. Once every stage has ' + SCAN.knnMin + ' or more pictures, new scans are matched against the whole picture library.' })]),
     el('span', { className: 'chip ' + (ready ? 'ok' : 'brass'), textContent: ready ? 'Learned matching is on' : 'Chart blended with staff pictures' })]));
 
+  await reviewQueue();
   const cards = STAGES.map((s) => {
     const staff = count(s.num, 'staff'), shopper = count(s.num, 'shopper'), total = staff + shopper;
     const input = el('input', { type: 'file', accept: 'image/*', multiple: true, id: 'ref-' + s.num, style: 'min-height:44px' });
@@ -924,6 +925,46 @@ async function libraryTab() {
   });
   if (!(own.data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 6, className: 'muted', textContent: 'No staff pictures yet.' })]));
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Staff pictures' }), el('div', { className: 'scroll' }, [table])]));
+}
+
+// Stage photos sent by stores and FieldSpecs. The coach learns from them only after approval here.
+async function reviewQueue() {
+  const card = el('div', { className: 'card stack' });
+  view.append(card);
+  const { data, error } = await db.from('reference_submissions').select('*').eq('status', 'pending').order('created_at').limit(200);
+  const { data: storeRows } = await db.from('stores').select('id,name');
+  const storeName = Object.fromEntries((storeRows || []).map((x) => [x.id, x.name]));
+  const rows = error ? [] : data || [];
+  card.append(el('div', { className: 'q-head' }, [el('h2', { textContent: 'Photos from stores and FieldSpecs' }), el('span', { className: 'chip ' + (rows.length ? 'brass' : 'ok'), textContent: rows.length ? rows.length + ' waiting' : 'None waiting' })]),
+    el('p', { className: 'small muted', textContent: 'Check that each photo is really the stage it was sent as. Approve to add it to the reference pictures, change the stage first if it is wrong, or reject it. "Chart hue" is the built-in color for that stage; a photo far from it may be mislabeled or in odd light.' }));
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the photos.' })); return; }
+  if (!rows.length) return;
+  const chartHue = (n) => { const s = STAGES.find((x) => x.num === n); return s && REFS[s.key] ? REFS[s.key].hue : null; };
+  const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px' });
+  const remove = (box) => { box.remove(); };
+  rows.forEach((r) => {
+    const pic = el('div', { className: 'ph', style: 'height:160px;display:flex;align-items:center;justify-content:center;background:var(--surface-2);border-radius:4px', textContent: 'Loading photo…' });
+    db.storage.from(PHOTO_BUCKET).createSignedUrl(r.photo_path, 3600).then(({ data: u }) => { if (u && u.signedUrl) pic.replaceWith(el('img', { src: u.signedUrl, alt: 'Sent as Stage ' + r.stage, style: 'width:100%;height:160px;object-fit:cover;border-radius:4px' })); else pic.textContent = 'Photo not available'; });
+    const sel = el('select', { ariaLabel: 'Stage' }, STAGES.map((s) => el('option', { value: s.num, textContent: 'Stage ' + s.num + ': ' + s.name, selected: s.num === r.stage })));
+    const ok = el('button', { className: 'btn primary small', textContent: 'Approve' });
+    const no = el('button', { className: 'btn danger small', textContent: 'Reject' });
+    const box = el('div', { className: 'card stack' }, [pic,
+      el('strong', { textContent: 'Sent as Stage ' + r.stage }),
+      el('span', { className: 'small muted', textContent: (storeName[r.store_id] || 'Store') + ' · ' + (r.sender_kind === 'fieldspec' ? 'FieldSpec' : r.sender_kind === 'admin' ? 'My Banana' : 'Store staff') + ' ' + (r.sender_email || '') + ' · ' + fmt(r.created_at) }),
+      el('span', { className: 'small', textContent: 'Measured hue ' + Number(r.hue).toFixed(1) + (chartHue(r.stage) !== null ? ' · chart hue ' + chartHue(r.stage).toFixed(1) : '') + ' · spots ' + Number(r.spot).toFixed(1) }),
+      sel, el('div', { className: 'acts' }, [ok, no])]);
+    ok.addEventListener('click', async () => { ok.disabled = true; const { error: e } = await db.rpc('approve_reference_submission', { p_id: r.id, p_stage: Number(sel.value) }); if (e) { ok.disabled = false; return toast('Could not approve.'); } remove(box); toast('Approved as Stage ' + sel.value + '.', true); });
+    no.addEventListener('click', async () => { no.disabled = true; const { error: e } = await db.from('reference_submissions').update({ status: 'rejected', reviewed_at: new Date().toISOString() }).eq('id', r.id); if (e) { no.disabled = false; return toast('Could not reject.'); } await db.storage.from(PHOTO_BUCKET).remove([r.photo_path]); remove(box); toast('Rejected. The coach will not use it.', true); });
+    grid.append(box);
+  });
+  const all = el('button', { className: 'btn small', textContent: 'Approve all ' + rows.length + ' as sent', style: 'align-self:flex-start' });
+  all.addEventListener('click', async () => {
+    if (!window.confirm('Approve all ' + rows.length + ' photos at the stage they were sent as? Only do this if you have looked at them.')) return;
+    all.disabled = true; let n = 0;
+    for (const r of rows) { const { error: e } = await db.rpc('approve_reference_submission', { p_id: r.id, p_stage: null }); if (!e) n++; }
+    toast(n + ' approved.', n > 0); view.textContent = ''; libraryTab();
+  });
+  card.append(grid, all);
 }
 
 async function addSamples(stage, input) {

@@ -4,6 +4,7 @@ import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, EATING } from './conf
 import { readSource, peelProfile } from './reader.js';
 import { classify, effectiveRefs } from './classify.js';
 import { concernForm, sentList } from './concerns.js';
+import { teachCard } from './teach.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -77,7 +78,10 @@ function openTab(t) {
   tab = t; stopCamera();
   document.querySelectorAll('[data-tab]').forEach((b) => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   view.textContent = '';
-  ({ today: todayTab, report: reportTab, offers: offersTab })[t]();
+  ({ today: todayTab, report: reportTab, offers: offersTab, teach: teachTab })[t]();
+}
+function teachTab() {
+  view.append(teachCard(db, store, toast));
 }
 async function loadDash(days) {
   const { data, error } = await db.rpc('store_dashboard', { p_store: store.id, p_days: days });

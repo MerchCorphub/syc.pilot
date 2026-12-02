@@ -5,6 +5,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { concernForm, sentList } from './concerns.js';
+import { teachCard } from './teach.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -37,19 +38,24 @@ async function boot() {
 
 function draw(list) {
   view.textContent = '';
-  view.append(el('div', { className: 'stack' }, [el('h1', { textContent: 'Send a banana quality concern' }),
-    el('p', { className: 'muted', textContent: 'Pick the store you are in. The concern goes to the chain\'s QA team and to the brand\'s quality team, with this store\'s shopper photos and daily display checks attached.' })]));
+  view.append(el('div', { className: 'stack' }, [el('h1', { textContent: 'FieldSpec store visit' }),
+    el('p', { className: 'muted', textContent: 'Pick the store you are in. Send a quality concern to the chain\'s QA team and the brand\'s quality team, or add stage photos that teach the coach to grade color.' })]));
   if (!list.length) { view.append(el('div', { className: 'card muted', textContent: 'No stores in your area yet. Stores are linked by the chain name and region in their setup.' })); return; }
   const pick = el('select', { id: 'fs-store', ariaLabel: 'Store' }, list.map((s) => el('option', { value: s.id, textContent: [s.name, s.city, s.region].filter((x, i, arr) => x && arr.indexOf(x) === i).join(' · ') })));
   const saved = localStorage.getItem('mb.fsstore');
   if (list.some((s) => s.id === saved)) pick.value = saved;
-  const formBox = el('div', { className: 'stack' }), sentBox = el('div', { className: 'stack' });
-  view.append(el('div', { className: 'card stack' }, [el('label', { className: 'label', htmlFor: 'fs-store', textContent: 'Store' }), pick]), formBox, sentBox);
+  const formBox = el('div', { className: 'stack' }), sentBox = el('div', { className: 'stack' }), teachBox = el('div', { className: 'stack' });
+  let mode = localStorage.getItem('mb.fsmode') === 'teach' ? 'teach' : 'concern';
+  const modeBtns = [['concern', 'Send a concern'], ['teach', 'Teach the coach']].map(([k, t]) => { const b = el('button', { className: 'btn', textContent: t }); b.addEventListener('click', () => { mode = k; localStorage.setItem('mb.fsmode', k); drawForm(); }); b.dataset.k = k; return b; });
+  view.append(el('div', { className: 'card stack' }, [el('label', { className: 'label', htmlFor: 'fs-store', textContent: 'Store' }), pick, el('div', { className: 'acts' }, modeBtns)]), formBox, teachBox, sentBox);
   const drawSent = async () => { sentBox.textContent = ''; const { data: me } = await db.auth.getUser(); sentBox.append(await sentList(db, { sender_email: (me && me.user && me.user.email) || '-' }, 'Concerns I sent')); };
   const drawForm = () => {
     const s = list.find((x) => x.id === pick.value); localStorage.setItem('mb.fsstore', s.id);
-    formBox.textContent = '';
-    formBox.append(concernForm(db, { id: s.id, name: s.name, brand_name: s.brand_name, retailer: s.retailer }, toast, drawSent, { evidence: 'required' }));
+    formBox.textContent = ''; teachBox.textContent = '';
+    modeBtns.forEach((b) => { const on = b.dataset.k === mode; b.className = on ? 'btn primary' : 'btn'; if (on) b.setAttribute('aria-pressed', 'true'); else b.removeAttribute('aria-pressed'); });
+    formBox.hidden = sentBox.hidden = mode !== 'concern'; teachBox.hidden = mode !== 'teach';
+    if (mode === 'teach') teachBox.append(teachCard(db, s, toast));
+    else formBox.append(concernForm(db, { id: s.id, name: s.name, brand_name: s.brand_name, retailer: s.retailer }, toast, drawSent, { evidence: 'required' }));
   };
   pick.addEventListener('change', drawForm);
   drawForm(); drawSent();
