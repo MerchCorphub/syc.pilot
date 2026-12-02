@@ -1019,7 +1019,7 @@ function emailTestCard() {
     btn.disabled = true; out.textContent = 'Sending…';
     const { data, error } = await db.functions.invoke('notify-concern', { body: { event: 'test' } });
     btn.disabled = false;
-    out.textContent = error ? 'Could not reach the email function.' : data && data.sent ? 'Sent. Check your inbox (and spam folder).' : (data && data.reason) || 'Not sent.';
+    out.textContent = error ? 'Could not reach the email function.' : data && data.sent ? (data.via === 'gmail' ? 'Sent through Gmail, because the Resend key is not in Supabase yet. Add RESEND_API_KEY under Edge Functions > Secrets.' : 'Sent from notification@mybanana.app through Resend. Check your inbox (and spam folder).') : (data && data.reason) || 'Not sent.';
   });
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Email notices' }),
     el('p', { className: 'small muted', textContent: 'Quality-concern emails go to the brand\'s quality team when a concern arrives, and to the sender when the brand replies. They are sent from notification@mybanana.app through Resend (Supabase secret RESEND_API_KEY), and replies go to support@mybanana.app.' }),
