@@ -3,7 +3,7 @@
 // with stores unnamed unless the store gave permission.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, EATING } from './config.js';
-import { concernForm, sentList, producerInbox } from './concerns.js';
+import { concernForm, sentList, producerInbox, qaInbox } from './concerns.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -46,7 +46,7 @@ async function boot() {
   access = error ? null : a;
   const views = [];
   if (access) {
-    (access.chains || []).forEach((c) => views.push({ kind: 'chain', key: 'c:' + c.retailer + ':' + (c.region || ''), label: c.retailer + (c.region ? ' · ' + c.region : ''), retailer: c.retailer, region: c.region }));
+    (access.chains || []).forEach((c) => views.push({ kind: 'chain', key: 'c:' + c.retailer + ':' + (c.region || ''), label: c.retailer + (c.region ? ' · ' + c.region : '') + (c.role === 'quality' ? ' · QA' : c.role === 'specialist' ? ' · FieldSpec' : ''), retailer: c.retailer, region: c.region, role: c.role }));
     (access.brands || []).forEach((b) => views.push({ kind: 'brand', key: 'b:' + b.id, label: b.name, brand: b }));
   }
   if (!views.length) {
@@ -63,7 +63,7 @@ async function boot() {
 function open(v, btn) {
   current = v; localStorage.setItem('mb.partner', v.key);
   document.querySelectorAll('#views .btn').forEach((b) => b.removeAttribute('aria-current')); btn.setAttribute('aria-current', 'page');
-  $('store-name').textContent = '· ' + (v.kind === 'chain' ? 'Chain buyer' : 'Brand quality');
+  $('store-name').textContent = '· ' + (v.kind === 'chain' ? (v.role === 'quality' ? 'Retailer QA' : v.role === 'specialist' ? 'FieldSpec' : 'Chain buyer') : 'Brand quality');
   view.textContent = '';
   if (v.kind === 'chain') chainView(v); else brandView(v);
 }
@@ -136,15 +136,17 @@ async function chainView(v) {
   const formBox = el('div', { className: 'stack no-print' });
   const body = el('div', { className: 'stack' });
   view.append(formBox, body);
+  if (v.role === 'quality' || access.admin) { const qaBox = el('div', { className: 'stack no-print' }); view.insertBefore(qaBox, formBox); qaInbox(db, v.retailer, toast).then((c) => qaBox.append(c)); }
+  if (v.role === 'specialist') formBox.append(el('div', { className: 'note', textContent: 'FieldSpec: use mybanana.app/fieldspec/ in the store to send a concern with the case barcode and hand photos.' }));
   const sentBox = el('div', { className: 'stack no-print' });
   const drawSent = async () => { sentBox.textContent = ''; sentBox.append(await sentList(db, { retailer: v.retailer }, 'Quality concerns sent from ' + v.retailer + ' stores')); };
   const sendBtn = (s) => {
-    const b = el('button', { className: 'btn small', textContent: 'Send to brand quality', disabled: !s.brand, title: s.brand ? '' : 'No banana brand set for this store' });
+    const b = el('button', { className: 'btn small', textContent: 'Send quality concern' });
     b.addEventListener('click', () => {
       formBox.textContent = '';
       const close = el('button', { className: 'btn small', textContent: 'Close', style: 'align-self:flex-start' });
       close.addEventListener('click', () => { formBox.textContent = ''; });
-      formBox.append(concernForm(db, { id: s.id, name: s.name, brand_name: s.brand }, toast, () => { formBox.textContent = ''; drawSent(); }), close);
+      formBox.append(concernForm(db, { id: s.id, name: s.name, brand_name: s.brand, retailer: v.retailer }, toast, () => { formBox.textContent = ''; drawSent(); }), close);
       formBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     return b;
