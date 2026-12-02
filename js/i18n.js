@@ -9,6 +9,22 @@ const ES = {
   'Yes': 'Sí', 'No': 'No', 'Store': 'Tienda', 'Today': 'Hoy', 'Tomorrow': 'Mañana', 'Loading…': 'Cargando…',
   'Patent Pending · U.S. App. No. 19/836,387': 'Patente en trámite · Solicitud EE. UU. n.º 19/836,387',
   'Sponsored': 'Patrocinado', 'Learn More': 'Más información', 'Thank you': 'Gracias',
+  // banana coupons
+  'Banana coupons near you': 'Cupones de plátanos cerca de ti', 'Save': 'Ahorra', 'Get a banana coupon': 'Obtener un cupón de plátanos',
+  'Banana coupons': 'Cupones de plátanos', 'Coupons': 'Cupones', 'Coupon': 'Cupón',
+  "Pick a store, claim a coupon, and show it at the register. Each coupon takes money off your bananas when you spend the store's minimum.":
+    'Elige una tienda, reclama un cupón y muéstralo en la caja. Cada cupón te descuenta dinero en tus plátanos cuando gastas el mínimo de la tienda.',
+  'My banana coupons': 'Mis cupones de plátanos', 'Stores with coupons': 'Tiendas con cupones',
+  "One coupon per phone at each store each week. Coupons can't be exchanged for cash.": 'Un cupón por teléfono en cada tienda cada semana. Los cupones no se cambian por dinero.',
+  'For the cashier': 'Para el cajero',
+  'Ring up the bananas as usual, take the coupon off as a discount, then enter the store PIN and the purchase total before the coupon.':
+    'Marca los plátanos como siempre, aplica el cupón como descuento y luego escribe el PIN de la tienda y el total de la compra antes del cupón.',
+  'Purchase total before coupon': 'Total de la compra antes del cupón', 'Store PIN': 'PIN de la tienda', 'Mark coupon used': 'Marcar cupón como usado',
+  'Cashier: redeem on this phone': 'Cajero: canjear en este teléfono', 'See all my coupons': 'Ver todos mis cupones',
+  'Show': 'Mostrar', 'Claim': 'Reclamar', 'Show my coupon': 'Mostrar mi cupón', 'Used': 'Usado', 'Expired': 'Vencido',
+  'None left right now': 'No quedan por ahora', 'No stores are offering coupons right now. Check back soon.': 'Ninguna tienda ofrece cupones ahora. Vuelve pronto.',
+  'Show this code at the register. The cashier rings up your bananas, then takes the coupon off.': 'Muestra este código en la caja. El cajero marca tus plátanos y luego descuenta el cupón.',
+  'Enter the purchase total and the store PIN.': 'Escribe el total de la compra y el PIN de la tienda.',
   // welcome
   'Check your banana color in seconds': 'Revisa el color de tus plátanos en segundos',
   'Point your phone camera at the bananas. We show which of four color stages they are today.': 'Apunta la cámara de tu teléfono a los plátanos. Te mostramos en cuál de las cuatro etapas de color están hoy.',

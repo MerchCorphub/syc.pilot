@@ -5,6 +5,7 @@ import { readSource, peelProfile } from './reader.js';
 import { classify, effectiveRefs } from './classify.js';
 import { concernForm, sentList } from './concerns.js';
 import { teachCard } from './teach.js';
+import { couponsTab } from './coupons-store.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -72,13 +73,15 @@ function openStore() {
   $('store-name').textContent = '· ' + store.name + (store.brand_name ? ' · ' + store.brand_name + ' bananas' : '');
   $('tab-offers').hidden = store.offers_mode === 'off';
   if (tab === 'offers' && store.offers_mode === 'off') tab = 'today';
+  $('tab-coupons').hidden = !store.coupons_on;
+  if (tab === 'coupons' && !store.coupons_on) tab = 'today';
   openTab(tab);
 }
 function openTab(t) {
   tab = t; stopCamera();
   document.querySelectorAll('[data-tab]').forEach((b) => { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   view.textContent = '';
-  ({ today: todayTab, report: reportTab, offers: offersTab, teach: teachTab })[t]();
+  ({ today: todayTab, report: reportTab, offers: offersTab, teach: teachTab, coupons: () => couponsTab(db, store, view, toast, () => openTab('coupons')) })[t]();
 }
 function teachTab() {
   view.append(teachCard(db, store, toast));

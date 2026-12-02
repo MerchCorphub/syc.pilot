@@ -128,6 +128,8 @@ function go(name) {
   if (name === 'survey') showSurvey();
   if (name === 'saved') showSaved();
   if (name === 'thanks') showThanks();
+  if (name === 'coupons') showCouponStores();
+  if (name === 'welcome') checkCouponStores();
   window.scrollTo(0, 0);
 }
 document.addEventListener('click', (e) => {
@@ -1054,6 +1056,92 @@ function showSaved() {
       el('span', { className: 'chip' + (s.survey ? ' ok' : ''), textContent: s.survey ? 'Survey done' : 'No survey' })]));
   });
 }
+
+// ---- banana coupons: stores release them, shoppers claim one and use it at the register ----
+const cMoney = (v) => '$' + Number(v || 0).toFixed(2);
+const cWhen = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+let openCoupon = null;
+async function checkCouponStores() {
+  try {
+    const { data } = await db.rpc('coupon_stores');
+    const open = (data || []).filter((x) => x.left > 0);
+    $('welcome-coupons').hidden = !open.length;
+    if (open.length) $('welcome-coupons-line').textContent = open.length === 1
+      ? open[0].name + ': ' + cMoney(open[0].amount) + ' off bananas with a ' + cMoney(open[0].min_purchase) + ' purchase.'
+      : open.length + ' stores have banana coupons right now.';
+  } catch (e) { $('welcome-coupons').hidden = true; }
+}
+function couponTerms(c) {
+  return cMoney(c.amount) + ' off bananas with a ' + cMoney(c.min_purchase) + ' purchase';
+}
+async function showCouponStores() {
+  const box = $('coupon-stores'), mineBox = $('coupon-mine');
+  box.textContent = ''; box.append(el('p', { className: 'muted', textContent: 'Loading…' }));
+  let stores = [], mine = [];
+  try {
+    const [a, b] = await Promise.all([db.rpc('coupon_stores'), db.rpc('coupon_mine', { p_device: state.deviceId })]);
+    stores = a.data || []; mine = b.data || [];
+  } catch (e) { /* show what we can */ }
+  const live = mine.filter((c) => c.status === 'claimed');
+  $('coupon-mine-wrap').hidden = !mine.length; mineBox.textContent = '';
+  mine.slice(0, 10).forEach((c) => {
+    const status = c.status === 'claimed' ? 'Good through ' + cWhen(new Date(new Date(c.expires_at).getTime() - 60000).toISOString()) : c.status === 'redeemed' ? 'Used' : c.status === 'expired' ? 'Expired' : 'No longer valid';
+    const row = el('div', { className: 'list-item', style: 'align-items:center' }, [
+      el('div', { style: 'flex:1' }, [el('div', { style: 'font-weight:600', textContent: c.store_name }), el('div', { className: 'small', textContent: couponTerms(c) }), el('div', { className: 'small muted', textContent: status })]),
+      c.status === 'claimed' ? el('button', { className: 'btn small brass', textContent: 'Show' }) : el('span', { className: 'chip' + (c.status === 'redeemed' ? ' ok' : ''), textContent: c.status === 'redeemed' ? 'Used' : 'Expired' })]);
+    if (c.status === 'claimed') row.querySelector('button').addEventListener('click', () => showMyCoupon(c));
+    mineBox.append(row);
+  });
+  box.textContent = '';
+  if (!stores.length) { box.append(el('p', { className: 'muted', textContent: 'No stores are offering coupons right now. Check back soon.' })); return; }
+  stores.forEach((st) => {
+    const have = live.find((c) => c.store_id === st.id);
+    const btn = el('button', { className: 'btn small ' + (have ? '' : 'brass'), textContent: have ? 'Show my coupon' : 'Claim', disabled: !have && st.left < 1 });
+    btn.addEventListener('click', async () => {
+      if (have) return showMyCoupon(have);
+      btn.disabled = true;
+      try {
+        await ensureDevice();
+        const { data, error } = await db.rpc('coupon_claim', { p_device: state.deviceId, p_store: st.id });
+        if (error || !data) throw error || new Error('no data');
+        if (!data.ok) { toast(data.message); btn.disabled = false; return; }
+        showMyCoupon(Object.assign({ store_name: st.name }, data.coupon));
+      } catch (e) { btn.disabled = false; toast('Could not claim a coupon right now. Check your connection and try again.'); }
+    });
+    box.append(el('div', { className: 'list-item', style: 'align-items:center' }, [
+      el('div', { style: 'flex:1' }, [el('div', { style: 'font-weight:600', textContent: st.name }),
+        el('div', { className: 'small muted', textContent: [st.city, st.state].filter(Boolean).join(', ') }),
+        el('div', { className: 'small', textContent: couponTerms(st) }),
+        el('div', { className: 'small muted', textContent: st.left > 0 ? st.left + ' left' : 'None left right now' })]), btn]));
+  });
+}
+function showMyCoupon(c) {
+  openCoupon = c;
+  const card = $('mycoupon-card'); card.textContent = '';
+  const ends = new Date(new Date(c.expires_at).getTime() - 60000).toISOString();
+  card.append(el('span', { className: 'chip brass', textContent: c.store_name || 'Banana coupon' }),
+    el('strong', { textContent: couponTerms(c) }),
+    el('div', { className: 'code big', textContent: c.code }),
+    el('div', { className: 'small', textContent: 'Show this code at the register. The cashier rings up your bananas, then takes the coupon off.' }),
+    el('div', { className: 'small muted', textContent: (c.status && c.status !== 'claimed') ? (c.status === 'redeemed' ? 'Used' : 'No longer valid') : 'Good through ' + cWhen(ends) + '. One use.' }));
+  $('cashier-box').hidden = true; $('cashier-msg').hidden = true; $('cashier-pin').value = ''; $('cashier-total').value = '';
+  $('cashier-open').hidden = !!(c.status && c.status !== 'claimed');
+  go('mycoupon');
+}
+$('cashier-open').addEventListener('click', () => { $('cashier-box').hidden = false; $('cashier-open').hidden = true; $('cashier-total').focus(); });
+$('cashier-redeem').addEventListener('click', async () => {
+  const msg = $('cashier-msg'); msg.hidden = true;
+  if (!openCoupon) return;
+  if (!$('cashier-total').value || !$('cashier-pin').value) { msg.className = 'note err'; msg.textContent = 'Enter the purchase total and the store PIN.'; msg.hidden = false; return; }
+  $('cashier-redeem').disabled = true;
+  try {
+    const { data, error } = await db.rpc('coupon_redeem_with_pin', { p_device: state.deviceId, p_code: openCoupon.code, p_pin: $('cashier-pin').value, p_basket: Number($('cashier-total').value) });
+    if (error || !data) throw error || new Error('no data');
+    msg.className = 'note ' + (data.ok ? 'ok' : 'err'); msg.textContent = data.message; msg.hidden = false;
+    if (data.ok) { openCoupon.status = 'redeemed'; $('cashier-pin').value = ''; }
+  } catch (e) { msg.className = 'note err'; msg.textContent = 'Could not mark it used right now. Check the connection, or redeem on the store page.'; msg.hidden = false; }
+  $('cashier-redeem').disabled = false;
+});
 
 // ---- exit ----
 $('exit-app').addEventListener('click', () => {
