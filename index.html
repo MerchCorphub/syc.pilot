@@ -29,6 +29,11 @@
         <div><span class="dot">2</span><span>See your color stage and save it</span></div>
         <div><span class="dot">3</span><span>Answer a short survey</span></div>
       </div>
+      <div class="card stack" id="welcome-coupons" hidden>
+        <div class="q-head"><strong>Banana coupons near you</strong><span class="chip brass">Save</span></div>
+        <p class="small" id="welcome-coupons-line" style="margin:0"></p>
+        <button class="btn brass" data-go="coupons">Get a banana coupon</button>
+      </div>
       <p class="small muted" style="text-align:center">Run a grocery store? <a href="join/">Become a Founding Store</a></p>
     </div>
     <div class="foot">
@@ -289,6 +294,48 @@
       <button class="btn primary" data-go="store">Scan again</button>
       <button class="btn" data-go="install">Save to my home screen</button>
       <button class="btn" id="exit-app">Exit app</button>
+    </div>
+  </section>
+
+  <!-- Banana coupons: stores with coupons, claim one -->
+  <section data-screen="coupons" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Home</button><div class="brand">My Banana</div><span class="chip brass">Coupons</span></header>
+    <div class="body">
+      <h1>Banana coupons</h1>
+      <p>Pick a store, claim a coupon, and show it at the register. Each coupon takes money off your bananas when you spend the store's minimum.</p>
+      <div class="stack" id="coupon-mine-wrap" hidden>
+        <h2>My banana coupons</h2>
+        <div class="card" id="coupon-mine"></div>
+      </div>
+      <h2>Stores with coupons</h2>
+      <div class="inline" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <button class="btn small" id="coupon-near">Use my location</button>
+        <div class="field" style="flex:1;min-width:140px;margin:0"><label class="label" for="coupon-zip">Or your ZIP code</label><input id="coupon-zip" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="30297"></div>
+      </div>
+      <p class="small muted" id="coupon-sort-note" style="margin:0" hidden></p>
+      <div class="card" id="coupon-stores"><p class="muted">Loading…</p></div>
+      <p class="small muted">One coupon per phone at each store each week. Coupons can't be exchanged for cash.</p>
+    </div>
+    <div class="foot"><button class="btn" data-go="welcome">Done</button></div>
+  </section>
+
+  <!-- One banana coupon, shown at the register -->
+  <section data-screen="mycoupon" hidden>
+    <header class="bar"><button class="back" data-go="coupons">Back</button><div class="brand">My Banana</div><span class="chip brass">Coupon</span></header>
+    <div class="body">
+      <div class="card stack coupon" id="mycoupon-card"></div>
+      <div class="card stack" id="cashier-box" hidden>
+        <h2>For the cashier</h2>
+        <p class="small" style="margin:0">Ring up the bananas as usual, take the coupon off as a discount, then enter the store PIN and the purchase total before the coupon.</p>
+        <div class="field"><label class="label" for="cashier-total">Purchase total before coupon</label><input id="cashier-total" type="number" inputmode="decimal" step="0.01" min="0"></div>
+        <div class="field"><label class="label" for="cashier-pin">Store PIN</label><input id="cashier-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+        <button class="btn primary" id="cashier-redeem">Mark coupon used</button>
+        <div class="note" id="cashier-msg" hidden></div>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" id="cashier-open">Cashier: redeem on this phone</button>
+      <button class="btn link small" data-go="coupons">See all my coupons</button>
     </div>
   </section>
 
