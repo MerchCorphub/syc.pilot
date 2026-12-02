@@ -1064,48 +1064,85 @@ async function supplySetupCard(storeList) {
     el('div', { className: 'acts' }, [save]));
 }
 
-// Partner logins: chain buyers and store specialists (mybanana.app/partner and the store page for their stores),
-// and producer quality teams (their own brand only).
+// Partner logins: chain buyers (mybanana.app/partner), FieldSpecs (mybanana.app/fieldspec, the stores of one chain or
+// one area), retailer QA (the QA inbox for one chain) and producer quality teams (their own brand only).
+const PARTNER_TYPES = [['buyer', 'Chain buyer'], ['specialist', 'FieldSpec'], ['quality', 'Retailer QA'], ['producer', 'Producer quality team']];
 async function partnerLoginsCard(brandOpts) {
-  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Chain and producer logins' }),
-    el('p', { className: 'small muted', textContent: 'Chain logins see every store whose "Retailer or chain" matches the chain name (or one region, for a store specialist). Producer logins see their own brand only, with stores unnamed unless the store gave permission. They sign in at mybanana.app/partner.' })]);
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Chain, FieldSpec, QA and producer logins' }),
+    el('p', { className: 'small muted', textContent: 'Chain buyers see every store whose "Retailer or chain" matches the chain name. A FieldSpec sees the stores of that chain in their area (blank area = all) and sends concerns with photos at mybanana.app/fieldspec. Retailer QA gets the chain\'s concerns by email and records DC findings at mybanana.app/partner. Producer logins see their own brand only, with stores unnamed unless the store gave permission.' })]);
   view.append(card);
   const { data, error } = await db.from('partner_users').select('*').order('created_at');
   if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the logins.' })); return; }
-  const kind = el('select', { id: 'pu-kind' }, [['chain', 'Chain buyer or specialist'], ['producer', 'Producer quality team']].map(([v, t]) => el('option', { value: v, textContent: t })));
+  const kind = el('select', { id: 'pu-kind' }, PARTNER_TYPES.map(([v, t]) => el('option', { value: v, textContent: t })));
   const email = el('input', { type: 'email', id: 'pu-email', maxLength: 254, placeholder: 'name@company.com' });
   const chain = el('input', { type: 'text', id: 'pu-chain', maxLength: 80, placeholder: 'Same as the stores\' Retailer or chain' });
-  const region = el('input', { type: 'text', id: 'pu-region', maxLength: 60, placeholder: 'Blank = all regions' });
+  const region = el('input', { type: 'text', id: 'pu-region', maxLength: 60, placeholder: 'Blank = all areas' });
   const brand = el('select', { id: 'pu-brand' }, brandOpts.map((b) => el('option', { value: b.id, textContent: b.name })));
-  const chainBits = [fieldOf('Chain name', chain), fieldOf('Region (specialist only)', region)];
-  const brandBits = [fieldOf('Brand', brand)];
-  const sync = () => { chainBits.forEach((x) => { x.hidden = kind.value !== 'chain'; }); brandBits.forEach((x) => { x.hidden = kind.value !== 'producer'; }); };
+  const chainBit = fieldOf('Chain name', chain), regionBit = fieldOf('Area or region (FieldSpec)', region), brandBit = fieldOf('Brand', brand);
+  const sync = () => { chainBit.hidden = kind.value === 'producer'; regionBit.hidden = kind.value !== 'specialist'; brandBit.hidden = kind.value !== 'producer'; };
   kind.addEventListener('change', sync);
   const add = el('button', { className: 'btn primary', textContent: 'Add login' });
   add.addEventListener('click', async () => {
     const em = email.value.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('Enter a valid email.');
-    const row = kind.value === 'chain'
-      ? { email: em, kind: 'chain', retailer: chain.value.trim(), region: region.value.trim() || null, role: region.value.trim() ? 'specialist' : 'buyer' }
-      : { email: em, kind: 'producer', brand_id: brand.value, role: 'quality' };
+    const row = kind.value === 'producer'
+      ? { email: em, kind: 'producer', brand_id: brand.value, role: 'quality' }
+      : { email: em, kind: 'chain', retailer: chain.value.trim(), region: kind.value === 'specialist' ? (region.value.trim() || null) : null, role: kind.value };
     if (row.kind === 'chain' && !row.retailer) return toast('Enter the chain name.');
     const { error: e } = await db.from('partner_users').insert(row);
     if (e) return toast(/duplicate|unique/i.test(e.message || '') ? 'That login already exists.' : 'Could not add the login.');
     view.textContent = ''; storesTab();
   });
-  card.append(el('div', { className: 'grid-form' }, [fieldOf('Type', kind), fieldOf('Email', email)].concat(chainBits, brandBits, [add])));
+  card.append(el('div', { className: 'grid-form' }, [fieldOf('Type', kind), fieldOf('Email', email), chainBit, regionBit, brandBit, add]));
   sync();
   const names = Object.fromEntries(brandOpts.map((b) => [b.id, b.name]));
+  const label = (u) => u.kind === 'producer' ? 'Producer quality' : u.role === 'specialist' ? 'FieldSpec' : u.role === 'quality' ? 'Retailer QA' : 'Chain buyer';
   const tb = el('tbody');
   (data || []).forEach((u) => {
     const del = el('button', { className: 'btn danger small', textContent: 'Remove' });
     del.addEventListener('click', async () => { if (!window.confirm('Remove the login for ' + u.email + '?')) return; const { error: e } = await db.from('partner_users').delete().eq('id', u.id); if (e) return toast('Could not remove.'); view.textContent = ''; storesTab(); });
-    tb.append(el('tr', {}, [el('td', { textContent: u.email }), el('td', { textContent: u.kind === 'chain' ? (u.role === 'specialist' ? 'Store specialist' : 'Chain buyer') : 'Producer quality' }),
+    tb.append(el('tr', {}, [el('td', { textContent: u.email }), el('td', { textContent: label(u) }),
       el('td', { textContent: u.kind === 'chain' ? u.retailer + (u.region ? ' · ' + u.region : '') : names[u.brand_id] || '' }), el('td', {}, [del])]));
   });
-  if (!(data || []).length) tb.append(el('tr', {}, [el('td', { colSpan: 4, className: 'muted', textContent: 'No chain or producer logins yet.' })]));
-  card.append(el('div', { className: 'scroll' }, [el('table', {}, [el('thead', {}, [el('tr', {}, ['Email', 'Type', 'Chain or brand', ''].map((x) => el('th', { textContent: x })))]), tb])]),
-    el('a', { className: 'btn', href: 'partner/', textContent: 'Open the partner page', style: 'align-self:flex-start' }));
+  if (!(data || []).length) tb.append(el('tr', {}, [el('td', { colSpan: 4, className: 'muted', textContent: 'No partner logins yet.' })]));
+  card.append(el('div', { className: 'scroll' }, [el('table', {}, [el('thead', {}, [el('tr', {}, ['Email', 'Type', 'Chain, area or brand', ''].map((x) => el('th', { textContent: x })))]), tb])]),
+    el('div', { className: 'acts' }, [el('a', { className: 'btn', href: 'partner/', textContent: 'Open the partner page' }), el('a', { className: 'btn', href: 'fieldspec/', textContent: 'Open the FieldSpec page' })]));
+  await retailerQaCard();
+}
+
+// Where each chain's QA concerns are emailed, who is copied, the subject line and the response time.
+async function retailerQaCard() {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Retailer QA settings' }),
+    el('p', { className: 'small muted', textContent: 'For each chain: the QA inbox emails get every new concern (Retailer QA logins get it too). Copied emails get new concerns and the QA findings. Concerns not picked up within the response time are flagged in the QA inbox.' })]);
+  view.append(card);
+  const { data, error } = await db.from('retailer_qa_settings').select('*').order('retailer');
+  if (error) { card.append(el('div', { className: 'note err', textContent: 'Could not load the QA settings.' })); return; }
+  const split = (t) => t.split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const bad = (list) => list.find((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  const row = (r) => {
+    const ret = el('input', { type: 'text', maxLength: 80, value: r ? r.retailer : '', placeholder: 'Chain name, e.g. Kroger', disabled: !!r, ariaLabel: 'Chain' });
+    const qa = el('textarea', { rows: 2, value: r ? (r.qa_emails || []).join(', ') : '', placeholder: 'qa@chain.com', ariaLabel: 'QA inbox emails' });
+    const cc = el('textarea', { rows: 2, value: r ? (r.cc_emails || []).join(', ') : '', placeholder: 'Optional', ariaLabel: 'Copied emails' });
+    const subj = el('input', { type: 'text', maxLength: 80, value: r ? r.subject_prefix : 'Bananas – Quality Concern', ariaLabel: 'Subject starts with' });
+    const hrs = el('input', { type: 'number', min: 1, max: 336, value: r ? r.response_hours : 48, ariaLabel: 'Response hours' });
+    const save = el('button', { className: 'btn primary small', textContent: r ? 'Save' : 'Add chain' });
+    save.addEventListener('click', async () => {
+      const name = ret.value.trim().toLowerCase(), q = split(qa.value), c = split(cc.value), h = Number(hrs.value);
+      if (!name) return toast('Enter the chain name.');
+      if (bad(q) || bad(c)) return toast('Check the email ' + (bad(q) || bad(c)) + '.');
+      if (!(h >= 1 && h <= 336)) return toast('Response time must be 1 to 336 hours.');
+      const { error: e } = await db.from('retailer_qa_settings').upsert({ retailer: name, qa_emails: q, cc_emails: c, subject_prefix: subj.value.trim() || 'Bananas – Quality Concern', response_hours: h });
+      if (e) return toast('Could not save.');
+      toast('QA settings saved for ' + name + '.', true);
+      if (!r) { view.textContent = ''; storesTab(); }
+    });
+    const del = r ? el('button', { className: 'btn danger small', textContent: 'Remove' }) : '';
+    if (r) del.addEventListener('click', async () => { if (!window.confirm('Remove QA settings for ' + r.retailer + '?')) return; const { error: e } = await db.from('retailer_qa_settings').delete().eq('retailer', r.retailer); if (e) return toast('Could not remove.'); view.textContent = ''; storesTab(); });
+    return el('div', { className: 'card stack' }, [el('div', { className: 'grid-form' }, [fieldOf('Chain', ret), fieldOf('QA inbox emails', qa), fieldOf('Copy (cc)', cc), fieldOf('Subject starts with', subj), fieldOf('Response time (hours)', hrs)]),
+      el('div', { className: 'acts' }, [save, del])]);
+  };
+  (data || []).forEach((r) => card.append(row(r)));
+  card.append(el('span', { className: 'label', textContent: 'Add a chain' }), row(null));
 }
 
 // Producer options (paid, switched on per brand) and licensing (co-branding at the brand's stores).

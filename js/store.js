@@ -333,8 +333,8 @@ async function reportTab() {
   view.append(concernsBox);
   const drawConcerns = async () => {
     concernsBox.textContent = '';
-    if (store.brand_name) concernsBox.append(concernForm(db, { id: store.id, name: store.name, brand_name: store.brand_name }, toast, drawConcerns));
-    else concernsBox.append(el('div', { className: 'card muted', textContent: 'To send quality concerns to a brand, My Banana first sets the banana brand your store carries.' }));
+    if (store.brand_name || store.retailer) concernsBox.append(concernForm(db, { id: store.id, name: store.name, brand_name: store.brand_name, retailer: store.retailer }, toast, drawConcerns, { evidence: 'optional' }));
+    else concernsBox.append(el('div', { className: 'card muted', textContent: 'To send quality concerns, My Banana first sets your store\'s chain and the banana brand it carries.' }));
     concernsBox.append(await sentList(db, { store_id: store.id }, 'Quality concerns sent from this store'));
   };
   drawConcerns();
