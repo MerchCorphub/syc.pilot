@@ -115,7 +115,15 @@ function coachMessages(d) {
 
 // ---------- Today: the daily display check ----------
 let stream = null, video = null;
-function stopCamera() { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } }
+function stopCamera() {
+  if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  if (video) { try { video.pause(); } catch (e) { /* ignore */ } video.srcObject = null; }
+  if (camControls) camControls();
+}
+let camControls = null;   // set by the Today tab so its buttons follow the camera state
+// Never leave the camera running in the background.
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
+window.addEventListener('pagehide', () => stopCamera());
 let lib = null;
 async function loadLibrary() {
   if (lib) return lib;
@@ -147,9 +155,12 @@ async function todayTab() {
   const meter = el('div');
   const start = el('button', { className: 'btn', textContent: 'Start camera' });
   const scan = el('button', { className: 'btn primary', textContent: 'Scan the display (5 seconds)', disabled: true });
+  const off = el('button', { className: 'btn', textContent: 'Turn camera off', hidden: true });
+  off.addEventListener('click', () => { stopCamera(); msg.textContent = 'Camera is off.'; });
+  camControls = () => { start.hidden = !!stream; start.textContent = 'Start camera'; off.hidden = !stream; if (!stream) scan.disabled = true; };
   const result = el('div', { className: 'stack' });
   camCard.append(el('div', { className: 'cam short' }, [video, el('div', { className: 'frame', ariaHidden: 'true' }), msg]),
-    el('div', { className: 'meter', ariaHidden: 'true' }, [meter]), el('div', { className: 'opts two' }, [start, scan]), result);
+    el('div', { className: 'meter', ariaHidden: 'true' }, [meter]), el('div', { className: 'opts two' }, [start, off, scan]), result);
   view.append(camCard);
   const coachBox = el('div', { className: 'stack' }, [el('p', { className: 'muted', textContent: 'Loading the coach…' })]);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Coach says' }), coachBox]));
@@ -160,7 +171,7 @@ async function todayTab() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
       video.srcObject = stream; await video.play();
-      msg.textContent = 'Camera ready. Tap Scan, then sweep slowly across the display.'; scan.disabled = false; start.hidden = true;
+      msg.textContent = 'Camera ready. Tap Scan, then sweep slowly across the display.'; scan.disabled = false; camControls();
     } catch (e) { msg.textContent = 'The camera could not start. Allow the camera for this page and try again.'; }
   });
   scan.addEventListener('click', async () => {
@@ -197,7 +208,8 @@ async function todayTab() {
       phone_time: new Date().toISOString(), phone_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
     });
     if (error) { toast('Could not save the check. Check your connection and try again.'); return; }
-    msg.textContent = 'Check saved.';
+    stopCamera();
+    msg.textContent = 'Check saved. The camera is off. Tap Start camera to scan again.';
     result.append(el('div', { className: 'label', textContent: 'Today\'s display' }), stageTiles(counts, readings));
     toast('Check saved.', true);
     drawCoach();
