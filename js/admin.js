@@ -1022,7 +1022,7 @@ function emailTestCard() {
     out.textContent = error ? 'Could not reach the email function.' : data && data.sent ? 'Sent. Check your inbox (and spam folder).' : (data && data.reason) || 'Not sent.';
   });
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Email notices' }),
-    el('p', { className: 'small muted', textContent: 'Quality-concern emails go to the brand\'s quality team when a concern arrives, and to the sender when the brand replies. They are sent from the Gmail address saved in Supabase (secrets GMAIL_USER and GMAIL_APP_PASSWORD).' }),
+    el('p', { className: 'small muted', textContent: 'Quality-concern emails go to the brand\'s quality team when a concern arrives, and to the sender when the brand replies. They are sent from notification@mybanana.app through Resend (Supabase secret RESEND_API_KEY), and replies go to support@mybanana.app.' }),
     btn, out]));
 }
 
