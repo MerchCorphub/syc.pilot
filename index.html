@@ -308,6 +308,11 @@
         <div class="card" id="coupon-mine"></div>
       </div>
       <h2>Stores with coupons</h2>
+      <div class="inline" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <button class="btn small" id="coupon-near">Use my location</button>
+        <div class="field" style="flex:1;min-width:140px;margin:0"><label class="label" for="coupon-zip">Or your ZIP code</label><input id="coupon-zip" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="30297"></div>
+      </div>
+      <p class="small muted" id="coupon-sort-note" style="margin:0" hidden></p>
       <div class="card" id="coupon-stores"><p class="muted">Loading…</p></div>
       <p class="small muted">One coupon per phone at each store each week. Coupons can't be exchanged for cash.</p>
     </div>

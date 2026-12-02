@@ -1074,6 +1074,43 @@ async function checkCouponStores() {
 function couponTerms(c) {
   return cMoney(c.amount) + ' off bananas with a ' + cMoney(c.min_purchase) + ' purchase';
 }
+// How shoppers find a store: its coupon link (mybanana.app/?c=CODE from the QR sign or a post), their location, or a ZIP code.
+const linkCode = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+let nearMe = null;                                     // { lat, lng } once the shopper allows location
+let nearZip = (state.couponZip || '');
+const milesBetween = (a, b) => {
+  const r = (x) => x * Math.PI / 180, R = 3958.8;
+  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+function sortStores(list) {
+  const score = (st) => {
+    if (linkCode && st.link === linkCode) return -1;
+    if (nearMe && st.lat != null && st.lng != null) return milesBetween(nearMe, { lat: Number(st.lat), lng: Number(st.lng) });
+    if (nearZip && st.zip) return st.zip === nearZip ? 0.5 : String(st.zip).slice(0, 3) === nearZip.slice(0, 3) ? 25 : 500;
+    return 1000;
+  };
+  return list.map((st) => Object.assign(st, { score: score(st) }))
+    .sort((a, b) => (a.score === -1 ? -1 : b.score === -1 ? 1 : 0) || ((b.left > 0) - (a.left > 0)) || (a.score - b.score) || a.name.localeCompare(b.name));
+}
+$('coupon-near').addEventListener('click', () => {
+  if (!navigator.geolocation) { toast('This phone can\'t share its location. Type your ZIP code instead.'); return; }
+  $('coupon-near').disabled = true; $('coupon-near').textContent = 'Finding you…';
+  navigator.geolocation.getCurrentPosition((pos) => {
+    nearMe = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    $('coupon-near').disabled = false; $('coupon-near').textContent = 'Use my location';
+    showCouponStores();
+  }, () => {
+    $('coupon-near').disabled = false; $('coupon-near').textContent = 'Use my location';
+    toast('Location is off for this page. Type your ZIP code instead.');
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+});
+$('coupon-zip').value = nearZip;
+$('coupon-zip').addEventListener('input', () => {
+  const z = $('coupon-zip').value.replace(/\D/g, '').slice(0, 5);
+  if (z.length === 5 || !z.length) { nearZip = z; state.couponZip = z; save(); showCouponStores(); }
+});
 async function showCouponStores() {
   const box = $('coupon-stores'), mineBox = $('coupon-mine');
   box.textContent = ''; box.append(el('p', { className: 'muted', textContent: 'Loading…' }));
@@ -1092,10 +1129,16 @@ async function showCouponStores() {
     if (c.status === 'claimed') row.querySelector('button').addEventListener('click', () => showMyCoupon(c));
     mineBox.append(row);
   });
+  const note = $('coupon-sort-note');
+  const located = nearMe && stores.some((st) => st.lat != null);
+  note.hidden = !(nearMe || nearZip);
+  note.textContent = nearMe ? (located ? 'Closest stores first.' : 'Stores have not added their location yet, so they are listed by name.') : nearZip ? 'Stores in or near ' + nearZip + ' first.' : '';
   box.textContent = '';
   if (!stores.length) { box.append(el('p', { className: 'muted', textContent: 'No stores are offering coupons right now. Check back soon.' })); return; }
-  stores.forEach((st) => {
+  if (linkCode && !stores.some((st) => st.link === linkCode)) box.append(el('div', { className: 'note warn', textContent: 'The store from your link is not offering coupons right now. Here are stores that are.' }));
+  sortStores(stores).forEach((st) => {
     const have = live.find((c) => c.store_id === st.id);
+    const fromLink = linkCode && st.link === linkCode;
     const btn = el('button', { className: 'btn small ' + (have ? '' : 'brass'), textContent: have ? 'Show my coupon' : 'Claim', disabled: !have && st.left < 1 });
     btn.addEventListener('click', async () => {
       if (have) return showMyCoupon(have);
@@ -1108,9 +1151,12 @@ async function showCouponStores() {
         showMyCoupon(Object.assign({ store_name: st.name }, data.coupon));
       } catch (e) { btn.disabled = false; toast('Could not claim a coupon right now. Check your connection and try again.'); }
     });
-    box.append(el('div', { className: 'list-item', style: 'align-items:center' }, [
-      el('div', { style: 'flex:1' }, [el('div', { style: 'font-weight:600', textContent: st.name }),
-        el('div', { className: 'small muted', textContent: [st.city, st.state].filter(Boolean).join(', ') }),
+    const miles = nearMe && st.lat != null && st.lng != null ? milesBetween(nearMe, { lat: Number(st.lat), lng: Number(st.lng) }) : null;
+    box.append(el('div', { className: 'list-item', style: 'align-items:center' + (fromLink ? ';background:var(--brass-soft);border-radius:6px;padding:12px' : '') }, [
+      el('div', { style: 'flex:1' }, [
+        fromLink ? el('span', { className: 'chip brass', textContent: 'From your link' }) : '',
+        el('div', { style: 'font-weight:600', textContent: st.name }),
+        el('div', { className: 'small muted', textContent: [st.city, st.state].filter(Boolean).join(', ') + (miles != null ? ' · ' + (miles < 10 ? miles.toFixed(1) : Math.round(miles)) + ' mi' : '') }),
         el('div', { className: 'small', textContent: couponTerms(st) }),
         el('div', { className: 'small muted', textContent: st.left > 0 ? st.left + ' left' : 'None left right now' })]), btn]));
   });
@@ -1160,7 +1206,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 startI18n();
 if (state.store && state.store.id) loadCobrand();
-go('welcome');
+go(linkCode ? 'coupons' : 'welcome');
 
 // Patent notice on every shopper screen
 document.querySelectorAll('.foot').forEach((f) => { const p = document.createElement('p'); p.className = 'patent'; p.textContent = 'Patent Pending · U.S. App. No. 19/836,387'; f.append(p); });

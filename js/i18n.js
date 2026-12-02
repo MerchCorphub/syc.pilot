@@ -25,6 +25,8 @@ const ES = {
   'None left right now': 'No quedan por ahora', 'No stores are offering coupons right now. Check back soon.': 'Ninguna tienda ofrece cupones ahora. Vuelve pronto.',
   'Show this code at the register. The cashier rings up your bananas, then takes the coupon off.': 'Muestra este código en la caja. El cajero marca tus plátanos y luego descuenta el cupón.',
   'Enter the purchase total and the store PIN.': 'Escribe el total de la compra y el PIN de la tienda.',
+  'Use my location': 'Usar mi ubicación', 'Or your ZIP code': 'O tu código postal', 'Finding you…': 'Buscando tu ubicación…',
+  'Closest stores first.': 'Primero las tiendas más cercanas.', 'From your link': 'De tu enlace',
   // welcome
   'Check your banana color in seconds': 'Revisa el color de tus plátanos en segundos',
   'Point your phone camera at the bananas. We show which of four color stages they are today.': 'Apunta la cámara de tu teléfono a los plátanos. Te mostramos en cuál de las cuatro etapas de color están hoy.',

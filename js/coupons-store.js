@@ -72,6 +72,9 @@ export async function couponsTab(db, store, view, toast, reopen) {
     el('div', { className: 'acts' }, [rBtn]), rMsg,
     el('p', { className: 'small muted', style: 'margin:0', textContent: s.pin_set ? 'Cashiers without a login can also redeem on the shopper\'s phone with your store PIN.' : 'Set a store PIN below so cashiers without a login can redeem on the shopper\'s phone.' })]));
 
+  // share link and QR sign: how shoppers find this store's coupon
+  view.append(await shareCard(db, store, s, toast));
+
   // release coupons (managers)
   if (manager) {
     const qty = el('input', { type: 'number', id: 'c-qty', min: '1', max: '1000', step: '1', value: '10', inputMode: 'numeric' });
@@ -154,4 +157,54 @@ export async function couponsTab(db, store, view, toast, reopen) {
   });
   if (!(d.recent || []).length) b.append(el('tr', {}, [el('td', { colSpan: 7, className: 'muted', textContent: 'No coupons claimed yet.' })]));
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Recent coupons' }), el('div', { className: 'scroll' }, [t])]));
+}
+
+// ---------- share link and printable QR sign ----------
+const SITE = 'https://mybanana.app/';
+let qrLib = null;
+async function qrDataUrl(text, px) {
+  if (!qrLib) qrLib = (await import('./vendor/qrcode.mjs')).default;
+  const q = qrLib(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), quiet = 4, scale = Math.max(4, Math.floor(px / (n + quiet * 2)));
+  const c = document.createElement('canvas'); c.width = c.height = (n + quiet * 2) * scale;
+  const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000000';
+  for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) g.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
+  return c.toDataURL('image/png');
+}
+const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+async function shareCard(db, store, s, toast) {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Help shoppers find your coupon' })]);
+  const { data: code } = await db.rpc('store_coupon_link', { p_store: store.id });
+  if (!code) { card.append(el('p', { className: 'muted', textContent: 'Your coupon link is not ready yet.' })); return card; }
+  const link = SITE + '?c=' + code;
+  const qr = await qrDataUrl(link, 360);
+  const copy = el('button', { className: 'btn', textContent: 'Copy link' });
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(link); toast('Link copied. Paste it in your posts, texts and flyers.', true); }
+    catch (e) { toast('Could not copy. Press and hold the link to copy it.'); }
+  });
+  const sign = el('button', { className: 'btn primary', textContent: 'Print the banana display sign' });
+  sign.addEventListener('click', () => {
+    const w = window.open('', '_blank');
+    if (!w) return toast('Allow pop-ups for this page to print the sign.');
+    const offer = '$' + Number(s.amount).toFixed(2) + ' off bananas';
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Banana coupon sign: ' + esc(store.name) + '</title><style>' +
+      '@page{size:letter;margin:.5in}body{font-family:Arial,Helvetica,sans-serif;color:#1b2a4e;text-align:center;margin:0}' +
+      '.sign{border:6px solid #f5c400;border-radius:18px;padding:.45in .4in;max-width:6.5in;margin:0 auto}' +
+      'h1{font-size:44px;line-height:1.05;margin:0 0 10px}.offer{font-size:30px;font-weight:700;margin:0}.min{font-size:20px;margin:6px 0 18px}' +
+      'img{width:3.2in;height:3.2in}.scan{font-size:24px;font-weight:700;margin:10px 0 4px}.url{font-size:16px;margin:0}.fine{font-size:12px;color:#555;margin-top:16px}' +
+      '</style></head><body><div class="sign"><h1>Banana coupon</h1><p class="offer">' + esc(offer) + '</p><p class="min">with a $' + Number(s.min_purchase).toFixed(2) + ' purchase at ' + esc(store.name) + '</p>' +
+      '<img src="' + qr + '" alt="QR code"><p class="scan">Scan with your phone camera</p><p class="url">' + esc(link.replace('https://', '')) + '</p>' +
+      '<p class="fine">While coupons last. One per phone each week. Show the coupon at the register. Not exchangeable for cash.</p></div>' +
+      '<script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>');
+    w.document.close();
+  });
+  card.append(
+    el('p', { className: 'muted', style: 'margin:0', textContent: 'Put the QR sign on your banana display, and share your link anywhere shoppers see you: Facebook, flyers, texts, receipts. It opens My Banana straight to your coupon.' }),
+    el('div', { className: 'cols', style: 'align-items:center' }, [
+      el('img', { src: qr, alt: 'QR code for your coupon link', style: 'width:180px;height:180px;flex:0 0 180px;border:1px solid var(--line);border-radius:6px' }),
+      el('div', { className: 'stack' }, [el('span', { className: 'label', textContent: 'Your coupon link' }),
+        el('a', { href: link, target: '_blank', rel: 'noopener', textContent: link, style: 'word-break:break-all;font-weight:600' }),
+        el('div', { className: 'acts' }, [sign, copy])])]));
+  return card;
 }
