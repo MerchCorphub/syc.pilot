@@ -2,8 +2,9 @@
 //   event "new":   a buyer or store sent a concern  -> the brand's quality team (producer logins for that brand)
 //   event "reply": the brand answered               -> the person who sent the concern
 // The caller's own sign-in must be able to see the concern, so nobody can trigger mail about a concern they can't see.
-// Sends through Gmail when the secrets GMAIL_USER and GMAIL_APP_PASSWORD are set (Gmail's secure port 465;
-// Supabase blocks ports 25 and 587). Otherwise through Resend when RESEND_API_KEY is set (optional NOTIFY_FROM).
+// Sends through Resend when RESEND_API_KEY is set: from notification@mybanana.app, replies to support@mybanana.app
+// (override with NOTIFY_FROM and NOTIFY_REPLY_TO). Falls back to Gmail when GMAIL_USER and GMAIL_APP_PASSWORD are set
+// (Gmail's secure port 465; Supabase blocks ports 25 and 587).
 // Without either it does nothing and says so; the concern itself is already saved.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import nodemailer from 'npm:nodemailer@6.9.16';
@@ -70,6 +71,15 @@ Deno.serve(async (req) => {
 });
 
 async function deliver(gUser: string | undefined, gPass: string | undefined, key: string | undefined, to: string[], subject: string, text: string) {
+  if (key) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: Deno.env.get('NOTIFY_FROM') ?? 'My Banana <notification@mybanana.app>', reply_to: Deno.env.get('NOTIFY_REPLY_TO') ?? 'support@mybanana.app', to, subject, text }),
+    });
+    if (!r.ok) return { sent: false, reason: 'The email service refused the message (' + r.status + ').' };
+    return { sent: true, count: to.length };
+  }
   if (gUser && gPass) {
     try {
       const mail = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: gUser, pass: gPass } });
@@ -79,12 +89,5 @@ async function deliver(gUser: string | undefined, gPass: string | undefined, key
       return { sent: false, reason: 'Gmail refused the message. Check the app password.' };
     }
   }
-  if (!key) return { sent: false, reason: 'Email is not set up yet.' };
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: Deno.env.get('NOTIFY_FROM') ?? 'My Banana <onboarding@resend.dev>', to, subject, text }),
-  });
-  if (!r.ok) return { sent: false, reason: 'The email service refused the message (' + r.status + ').' };
-  return { sent: true, count: to.length };
+  return { sent: false, reason: 'Email is not set up yet.' };
 }
