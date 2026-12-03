@@ -1196,7 +1196,8 @@ async function openFromSign() {
     } catch (e) { toast('Could not open your coupon right now. Check your connection and scan the sign again.'); }
     return go('coupons');
   }
-  return openFromSign();
+  // plain visit (or a store coupon link): normal start
+  go(linkCode ? 'coupons' : 'welcome');
 }
 
 // ---- exit ----
