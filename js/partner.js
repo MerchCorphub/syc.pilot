@@ -83,6 +83,10 @@ $('do-signup').addEventListener('click', async () => {
 });
 $('sign-out').addEventListener('click', async () => { await db.auth.signOut(); showSignin(''); });
 
+// shopper star ratings (1 to 5)
+const stars = (v) => '★ ' + Number(v).toFixed(1);
+const rateCell = (r, key) => { const n = Number((r || {})['n_' + key] || 0); return n && r[key] != null ? stars(r[key]) + ' (' + n + ')' : '–'; };
+
 // ---------- chain buyer view ----------
 // What the coach suggests for one store, from its shopper answers and last daily check.
 function suggestion(s) {
@@ -158,6 +162,8 @@ async function chainView(v) {
     // totals
     const tf = {}, th = {}; let scans = 0;
     list.forEach((s) => { scans += Number(s.scans || 0); Object.entries(s.fit || {}).forEach(([k, n]) => { tf[k] = (tf[k] || 0) + n; }); Object.entries(s.home || {}).forEach(([k, n]) => { th[k] = (th[k] || 0) + n; }); });
+    const wavg = (key) => { let t = 0, n = 0; list.forEach((s) => { const r = s.rating || {}, c = Number(r['n_' + key] || 0); if (c && r[key] != null) { t += Number(r[key]) * c; n += c; } }); return n ? { v: t / n, n } : null; };
+    const rb = wavg('banana'), rd = wavg('display');
     body.append(el('div', { className: 'tiles' }, [
       tile('Stores', String(list.length), regionSel.value || 'All regions'),
       tile('Shopper scans', String(scans), ''),
@@ -165,15 +171,18 @@ async function chainView(v) {
       tile('Said too green', sum(tf) ? pct(share(tf, 'too_green')) : '–', ''),
       tile('Said too ripe', sum(tf) ? pct(share(tf, 'too_ripe')) : '–', ''),
       tile('Walked away', String(Number(th.no_ripeness || 0) + Number(th.no_condition || 0)), (th.no_ripeness || 0) + ' ripeness · ' + (th.no_condition || 0) + ' condition'),
+      tile('Banana rating', rb ? stars(rb.v) : '–', rb ? rb.n + ' shopper ratings' : 'No ratings yet'),
+      tile('Display rating', rd ? stars(rd.v) : '–', rd ? rd.n + ' shopper ratings' : 'No ratings yet'),
     ]));
     // account summary
-    const t = el('table', { style: 'min-width:1000px' }, [el('thead', {}, [el('tr', {}, ['Store', 'Region', 'Scans', 'Found a match', 'Too green', 'Too ripe', 'Walked away', 'Shoppers needed', 'Last check showed', 'Coach suggests', ''].map((x) => el('th', { textContent: x })))])]);
+    const t = el('table', { style: 'min-width:1180px' }, [el('thead', {}, [el('tr', {}, ['Store', 'Region', 'Scans', 'Banana rating', 'Display rating', 'Found a match', 'Too green', 'Too ripe', 'Walked away', 'Shoppers needed', 'Last check showed', 'Coach suggests', ''].map((x) => el('th', { textContent: x })))])]);
     const tb = el('tbody'); t.append(tb);
     list.forEach((s) => {
       const f = s.fit || {}, h = s.home || {}, sug = suggestion(s), need = neededStage(s);
       const last = s.last_check ? 'Stage ' + s.last_check.leading + (color(s.last_check.leading) ? ' (' + color(s.last_check.leading) + ')' : '') : 'No check yet';
       tb.append(el('tr', {}, [
         el('td', {}, [el('strong', { textContent: s.name }), s.brand ? el('div', { className: 'small muted', textContent: s.brand }) : '']), el('td', { textContent: s.region || '' }), el('td', { textContent: String(s.scans) }),
+        el('td', { textContent: rateCell(s.rating, 'banana') }), el('td', { textContent: rateCell(s.rating, 'display') }),
         el('td', { textContent: sum(f) ? pct((Number(f.match || 0) + Number(f.close || 0)) / sum(f)) : '–' }), el('td', { textContent: sum(f) ? pct(share(f, 'too_green')) : '–' }), el('td', { textContent: sum(f) ? pct(share(f, 'too_ripe')) : '–' }),
         el('td', { textContent: String(Number(h.no_ripeness || 0) + Number(h.no_condition || 0)) }),
         el('td', { textContent: need ? 'Stage ' + need.stage + (color(need.stage) ? ' (' + color(need.stage) + ')' : '') + ' · ' + (PLAN_LABEL[need.plan] || '') : '–' }),
@@ -232,6 +241,8 @@ async function brandView(v) {
     tile('Walked away: condition', String((d.home || {}).no_condition || 0), 'shoppers who put the fruit back'),
     tile('Said too green', sum(d.fit) ? pct(share(d.fit, 'too_green')) : '–', ''),
     tile('Said too ripe', sum(d.fit) ? pct(share(d.fit, 'too_ripe')) : '–', ''),
+    tile('Banana rating', (d.ratings || {}).banana != null ? stars(d.ratings.banana) : '–', Number((d.ratings || {}).n_banana || 0) ? d.ratings.n_banana + ' shopper ratings' : 'No ratings yet'),
+    tile('Store display rating', (d.ratings || {}).display != null ? stars(d.ratings.display) : '–', Number((d.ratings || {}).n_display || 0) ? d.ratings.n_display + ' shopper ratings' : 'No ratings yet'),
   ]));
   const iss = d.issues || {};
   const bars = el('div', { className: 'bars' });
@@ -253,14 +264,14 @@ async function brandView(v) {
       if (allHigh) sig = chip('All stores: check upstream', 'bad');
       else if (others.length && g.problems >= 3 && rate(g) >= 0.1 && rate(g) >= othersRate * 2) sig = chip('This store only: after delivery', 'brass');
       else if (g.problems >= 3 && rate(g) >= 0.1) sig = chip('Watch', 'brass');
-      tb.append(el('tr', {}, [el('td', { textContent: sup }), el('td', { textContent: g.store }), el('td', { textContent: g.top_issue ? ISSUES[g.top_issue] || g.top_issue : 'None' }),
+      tb.append(el('tr', {}, [el('td', { textContent: sup }), el('td', { textContent: g.store }), el('td', { textContent: g.rating && g.rating.n ? stars(g.rating.banana) + ' · ' + (g.rating.display != null ? stars(g.rating.display) : '–') : '–' }), el('td', { textContent: g.top_issue ? ISSUES[g.top_issue] || g.top_issue : 'None' }),
         el('td', { textContent: g.scans ? String(Math.round(rate(g) * 1000) / 10) : '–' }), el('td', {}, [sig])]));
     });
   });
-  if (!groups.length) tb.append(el('tr', {}, [el('td', { colSpan: 5, className: 'muted', textContent: 'No store scans of this brand yet.' })]));
+  if (!groups.length) tb.append(el('tr', {}, [el('td', { colSpan: 6, className: 'muted', textContent: 'No store scans of this brand yet.' })]));
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Supply or store?' }),
     el('p', { className: 'small muted', textContent: 'Stores grouped by supplier or distribution center. One store rising alone points after delivery; all stores in a group rising together points upstream. A clue, not proof.' }),
-    el('div', { className: 'scroll' }, [el('table', { style: 'min-width:640px' }, [el('thead', {}, [el('tr', {}, ['Supplier or DC', 'Store', 'Top problem', 'Problems per 100 scans', 'Signal'].map((x) => el('th', { textContent: x })))]), tb])]),
+    el('div', { className: 'scroll' }, [el('table', { style: 'min-width:640px' }, [el('thead', {}, [el('tr', {}, ['Supplier or DC', 'Store', 'Bananas · display', 'Top problem', 'Problems per 100 scans', 'Signal'].map((x) => el('th', { textContent: x })))]), tb])]),
     el('p', { className: 'small muted', textContent: 'Stores show as "Store A", "Store B" unless the store gave permission to be named. Shopper reports are opinions with photos, not inspections.' })]));
   const ph = (d.photos || []).filter((p) => p.photo);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Latest shopper photos' }),

@@ -110,6 +110,9 @@ function coachMessages(d) {
     if (share(f, 'too_green') >= 0.3) out.push(['Shoppers this week found the fruit too green (' + pct(share(f, 'too_green')) + ').', 'Ask your supplier for a riper color. The Color Request Guide shows what to say.']);
     if (share(f, 'too_ripe') >= 0.3) out.push(['Shoppers this week found the fruit too ripe (' + pct(share(f, 'too_ripe')) + ').', 'Rotate faster, and ask your supplier for a greener color. The Color Request Guide shows what to say.']);
   }
+  const r7 = d.ratings_7 || {};
+  if (Number(r7.n_display || 0) >= 5 && Number(r7.display) < 3.5) out.push(['Shoppers rated your banana display ' + Number(r7.display).toFixed(1) + ' of 5 this week.', 'Keep the stand full and tidy, rotate older fruit forward, and remove damaged bunches.']);
+  if (Number(r7.n_banana || 0) >= 5 && Number(r7.banana) >= 4.5) out.push(['Shoppers rated your bananas ' + Number(r7.banana).toFixed(1) + ' of 5 this week.', 'Stores rated this well can appear in My Banana\'s "Great bananas near you" list.']);
   const h = d.home_7 || {};
   if (Number(h.no_condition || 0) >= 3) out.push([h.no_condition + ' shoppers walked away because of the fruit\'s condition this week.', 'Check the photos in your store report, and check handling and stacking.']);
   const iss = d.issues_7 || {};
@@ -118,6 +121,15 @@ function coachMessages(d) {
     if (check) out.push(['Your display matched shoppers well.', 'Keep it up.']);
   }
   return out;
+}
+
+// star ratings (1 to 5) from shoppers
+function ratingFig(v) { return v == null ? '–' : '★ ' + Number(v).toFixed(1); }
+function ratingLine(r, before, key) {
+  const n = Number((r || {})['n_' + key] || 0);
+  if (!n) return 'No ratings yet';
+  const b = (before || {})[key];
+  return n + ' rating' + (n === 1 ? '' : 's') + (b != null ? ' · was ' + Number(b).toFixed(1) : '');
 }
 
 // ---------- Today: the daily display check ----------
@@ -296,6 +308,8 @@ async function reportTab() {
     tile('Said too ripe', sum(f) ? pct(share(f, 'too_ripe')) : '–', sum(f) + ' answers'),
     tile('Walked away', String(Number(h.no_ripeness || 0) + Number(h.no_condition || 0)), (h.no_ripeness || 0) + ' ripeness · ' + (h.no_condition || 0) + ' condition'),
     tile('Shopper scans', String(d.scans), 'in this period'),
+    tile('Banana rating', ratingFig((d.ratings || {}).banana), ratingLine(d.ratings, d.ratings_before, 'banana')),
+    tile('Display rating', ratingFig((d.ratings || {}).display), ratingLine(d.ratings, d.ratings_before, 'display')),
   ].concat(store.offers_mode !== 'off' ? [tile('Store offers shown', String(d.offers_shown || 0), 'to shoppers at the result')] : [])));
 
   const g = colorGuide(d);

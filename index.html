@@ -204,6 +204,18 @@
         <div class="field"><label class="label" for="q-note">Anything to add? (optional)</label>
           <textarea id="q-note" rows="2" maxlength="300" placeholder="Please do not include names or phone numbers."></textarea></div>
       </div>
+      <div class="card stack" id="rate-card" hidden>
+        <div><h2 style="margin:0">Rate this store</h2>
+          <p class="small muted" style="margin:4px 0 0">Optional. One tap each. Your stars are combined with other shoppers' before anyone sees them.</p></div>
+        <fieldset class="rate">
+          <legend>The bananas</legend>
+          <div class="stars"><label><input type="radio" name="r_banana" value="1"><span aria-hidden="true">★</span><span class="sr">1 star</span></label><label><input type="radio" name="r_banana" value="2"><span aria-hidden="true">★</span><span class="sr">2 stars</span></label><label><input type="radio" name="r_banana" value="3"><span aria-hidden="true">★</span><span class="sr">3 stars</span></label><label><input type="radio" name="r_banana" value="4"><span aria-hidden="true">★</span><span class="sr">4 stars</span></label><label><input type="radio" name="r_banana" value="5"><span aria-hidden="true">★</span><span class="sr">5 stars</span></label></div>
+        </fieldset>
+        <fieldset class="rate">
+          <legend>The banana display</legend>
+          <div class="stars"><label><input type="radio" name="r_display" value="1"><span aria-hidden="true">★</span><span class="sr">1 star</span></label><label><input type="radio" name="r_display" value="2"><span aria-hidden="true">★</span><span class="sr">2 stars</span></label><label><input type="radio" name="r_display" value="3"><span aria-hidden="true">★</span><span class="sr">3 stars</span></label><label><input type="radio" name="r_display" value="4"><span aria-hidden="true">★</span><span class="sr">4 stars</span></label><label><input type="radio" name="r_display" value="5"><span aria-hidden="true">★</span><span class="sr">5 stars</span></label></div>
+        </fieldset>
+      </div>
       <fieldset class="card" id="home-q">
         <legend>Are you taking these home?</legend>
         <div class="opts">
@@ -320,6 +332,11 @@
       <p class="small muted" id="coupon-sort-note" style="margin:0" hidden></p>
       <div class="card" id="coupon-stores"><p class="muted">Loading…</p></div>
       <p class="small muted">One coupon per phone at each store each week. Good the day you unlock it. Coupons can't be exchanged for cash.</p>
+      <div class="card stack" id="great-wrap" hidden>
+        <div class="q-head"><h2 style="margin:0">Great bananas near you</h2><span class="chip ok">Shopper rated</span></div>
+        <p class="small muted" style="margin:0">Stores My Banana shoppers rated highest for their bananas in the last 30 days.</p>
+        <div id="great-stores"></div>
+      </div>
     </div>
     <div class="foot"><button class="btn" data-go="welcome">Done</button></div>
   </section>
