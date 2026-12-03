@@ -25,6 +25,17 @@ const ES = {
   'None left right now': 'No quedan por ahora', 'No stores are offering coupons right now. Check back soon.': 'Ninguna tienda ofrece cupones ahora. Vuelve pronto.',
   'Show this code at the register. The cashier rings up your bananas, then takes the coupon off.': 'Muestra este código en la caja. El cajero marca tus plátanos y luego descuenta el cupón.',
   'Enter the purchase total and the store PIN.': 'Escribe el total de la compra y el PIN de la tienda.',
+  'Unlock a coupon by scanning the My Banana sign at the store\'s banana display. At checkout, scan the sign by the register to show your coupon barcode.':
+    'Desbloquea un cupón escaneando el letrero de My Banana en el exhibidor de plátanos de la tienda. Al pagar, escanea el letrero junto a la caja para mostrar el código de barras de tu cupón.',
+  "One coupon per phone at each store each week. Good the day you unlock it. Coupons can't be exchanged for cash.": 'Un cupón por teléfono en cada tienda cada semana. Vale el día que lo desbloqueas. Los cupones no se cambian por dinero.',
+  'Unlock in store': 'Desbloquear en la tienda', 'None left': 'No quedan', 'Open my coupon': 'Abrir mi cupón', 'Open': 'Abrir', 'Good today': 'Vale hoy',
+  'Shown at the register': 'Mostrado en la caja', 'Unlocked today': 'Desbloqueado hoy', 'Scan the sign at the banana display to unlock': 'Escanea el letrero del exhibidor de plátanos para desbloquear',
+  'At checkout': 'Al pagar', 'Scan the My Banana sign by the register with your phone camera.': 'Escanea con la cámara de tu teléfono el letrero de My Banana junto a la caja.',
+  'Your coupon barcode opens here. Hand your phone to the cashier.': 'El código de barras de tu cupón se abre aquí. Dale tu teléfono al cajero.',
+  'Cashier: scan this barcode': 'Cajero: escanee este código de barras',
+  "If the scanner can't read the phone, type the numbers above. Turn your screen brightness up if it helps.": 'Si el escáner no lee el teléfono, escriba los números de arriba. Subir el brillo de la pantalla puede ayudar.',
+  'Ring up your bananas and the rest of your order first. The coupon goes on at the end.': 'Primero se marcan los plátanos y el resto de la compra. El cupón se aplica al final.',
+  'Unlocked. Good today, until the store closes or midnight.': 'Desbloqueado. Vale hoy, hasta que cierre la tienda o la medianoche.',
   'Use my location': 'Usar mi ubicación', 'Or your ZIP code': 'O tu código postal', 'Finding you…': 'Buscando tu ubicación…',
   'Closest stores first.': 'Primero las tiendas más cercanas.', 'From your link': 'De tu enlace',
   // welcome
