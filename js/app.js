@@ -120,6 +120,7 @@ function go(name) {
   screen = name;
   document.querySelectorAll('[data-screen]').forEach((s) => { s.hidden = s.dataset.screen !== name; });
   if (name !== 'scan') stopCamera();
+  if (name !== 'signscan') stopSignScan();
   if (name === 'welcome') { $('welcome-saved').hidden = !state.scans.length; $('session-note').textContent = sessionNote; $('session-note').hidden = !sessionNote; sessionNote = ''; }
   if (name === 'store') showStores();
   if (name === 'brand') showBrands();
@@ -130,6 +131,7 @@ function go(name) {
   if (name === 'saved') showSaved();
   if (name === 'thanks') showThanks();
   if (name === 'coupons') showCouponStores();
+  if (name === 'signscan') startSignScan();
   if (name === 'welcome') checkCouponStores();
   window.scrollTo(0, 0);
 }
@@ -1063,10 +1065,17 @@ const cMoney = (v) => '$' + Number(v || 0).toFixed(2);
 const cWhen = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 async function checkCouponStores() {
   try {
-    const { data } = await db.rpc('coupon_stores');
-    const open = (data || []).filter((x) => x.left > 0);
-    $('welcome-coupons').hidden = !open.length;
-    if (open.length) $('welcome-coupons-line').textContent = open.length === 1
+    const [a, b] = await Promise.all([db.rpc('coupon_stores'), db.rpc('coupon_mine', { p_device: state.deviceId })]);
+    const open = (a.data || []).filter((x) => x.left > 0);
+    const today = (b.data || []).find((c) => c.status === 'claimed');
+    $('welcome-coupons').hidden = !open.length && !today;
+    $('welcome-my-coupon').hidden = !today;
+    $('welcome-coupons-title').textContent = today ? 'Your banana coupon' : 'Banana coupons near you';
+    $('welcome-coupons-go').textContent = today ? 'All my coupons' : 'See coupons';
+    if (today) {
+      $('welcome-coupons-line').textContent = 'Your ' + today.store_name + ' coupon is ready today: ' + couponTerms(today) + '.';
+      $('welcome-my-coupon').onclick = () => showMyCoupon(today);
+    } else if (open.length) $('welcome-coupons-line').textContent = open.length === 1
       ? open[0].name + ': ' + cMoney(open[0].amount) + ' off bananas with a ' + cMoney(open[0].min_purchase) + ' purchase.'
       : open.length + ' stores have banana coupons right now.';
   } catch (e) { $('welcome-coupons').hidden = true; }
@@ -1079,7 +1088,7 @@ function couponTerms(c) {
 // shows the store's register barcode for today's coupon.
 const params = new URLSearchParams(location.search);
 const clean = (v, n) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
-const linkCode = clean(params.get('c'), 12), unlockCode = clean(params.get('u'), 12), checkoutCode = clean(params.get('k'), 12);
+let linkCode = clean(params.get('c'), 12); const unlockCode = clean(params.get('u'), 12), checkoutCode = clean(params.get('k'), 12);
 if (linkCode || checkoutCode) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* keep the address */ } }
 let nearMe = null;                                     // { lat, lng } once the shopper allows location
 let nearZip = (state.couponZip || '');
@@ -1147,7 +1156,8 @@ async function showCouponStores() {
     const fromLink = linkCode && st.link === linkCode;
     let action;
     if (have) { action = el('button', { className: 'btn small brass', textContent: 'Open my coupon' }); action.addEventListener('click', () => showMyCoupon(have)); }
-    else action = el('span', { className: 'chip' + (st.left > 0 ? ' brass' : ''), textContent: st.left > 0 ? 'Unlock in store' : 'None left' });
+    else if (st.left > 0) { action = el('button', { className: 'btn small brass', textContent: 'Scan sign' }); action.addEventListener('click', () => openSignScan('display')); }
+    else action = el('span', { className: 'chip', textContent: 'None left' });
     const miles = nearMe && st.lat != null && st.lng != null ? milesBetween(nearMe, { lat: Number(st.lat), lng: Number(st.lng) }) : null;
     box.append(el('div', { className: 'list-item', style: 'align-items:center' + (fromLink ? ';background:var(--brass-soft);border-radius:6px;padding:12px' : '') }, [
       el('div', { style: 'flex:1' }, [
@@ -1155,7 +1165,7 @@ async function showCouponStores() {
         el('div', { style: 'font-weight:600', textContent: st.name }),
         el('div', { className: 'small muted', textContent: [st.city, st.state].filter(Boolean).join(', ') + (miles != null ? ' · ' + (miles < 10 ? miles.toFixed(1) : Math.round(miles)) + ' mi' : '') }),
         el('div', { className: 'small', textContent: couponTerms(st) }),
-        el('div', { className: 'small muted', textContent: st.left > 0 ? (have ? 'Unlocked today' : 'Scan the sign at the banana display to unlock') : 'None left right now' })]), action]));
+        el('div', { className: 'small muted', textContent: st.left > 0 ? (have ? 'Unlocked today' : 'In the store: tap Scan sign and point at the sign by the bananas') : 'None left right now' })]), action]));
   });
 }
 function showMyCoupon(c) {
@@ -1175,29 +1185,112 @@ function showMyCoupon(c) {
   go('mycoupon');
 }
 async function openFromSign() {
+  if (await handleSign(linkCode, unlockCode, checkoutCode)) return;
+  // plain visit (or a store coupon link): normal start
+  go(linkCode ? 'coupons' : 'welcome');
+}
+// One of the store signs, from the phone camera app (page address) or the in-app reader.
+// Returns false for a plain visit with no sign code.
+async function handleSign(linkCode, unlockCode, checkoutCode) {
   // banana display sign: unlock today's coupon
   if (linkCode && unlockCode) {
     try {
       await ensureDevice();
       const { data, error } = await db.rpc('coupon_unlock', { p_device: state.deviceId, p_link: linkCode, p_unlock: unlockCode });
       if (error || !data) throw error || new Error('no data');
-      if (data.ok) return showMyCoupon(data.coupon);
+      if (data.ok) { showMyCoupon(data.coupon); return true; }
       toast(data.message);
     } catch (e) { toast('Could not unlock the coupon right now. Check your connection and scan the sign again.'); }
-    return go('coupons');
+    go('coupons'); return true;
   }
   // register sign: show the barcode for today's coupon
   if (checkoutCode) {
     try {
+      await ensureDevice();
       const { data, error } = await db.rpc('coupon_checkout', { p_device: state.deviceId, p_checkout: checkoutCode });
       if (error || !data) throw error || new Error('no data');
-      if (data.ok) return showMyCoupon(data.coupon);
+      if (data.ok) { showMyCoupon(data.coupon); return true; }
       toast(data.message);
     } catch (e) { toast('Could not open your coupon right now. Check your connection and scan the sign again.'); }
-    return go('coupons');
+    go('coupons'); return true;
   }
-  // plain visit (or a store coupon link): normal start
-  go(linkCode ? 'coupons' : 'welcome');
+  return false;
+}
+
+// ---- in-app sign reader: opens the camera and reads the QR code on a My Banana store sign ----
+let signStream = null, signTimer = null, signBusy = false, signDetector = null, signJsQR = null, signFrom = 'coupons', signKind = 'display';
+function openSignScan(kind) { signKind = kind || 'display'; signFrom = screen === 'signscan' ? signFrom : (screen || 'welcome'); go('signscan'); }
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-scan-sign]'); if (b) openSignScan(b.dataset.scanSign); });
+$('signscan-back').addEventListener('click', () => go(signFrom));
+$('signscan-cancel').addEventListener('click', () => go(signFrom));
+document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'signscan') stopSignScan(); else if (!document.hidden && screen === 'signscan' && !signStream) startSignScan(); });
+function stopSignScan() {
+  clearTimeout(signTimer); signTimer = null;
+  if (signStream) { signStream.getTracks().forEach((t) => t.stop()); signStream = null; }
+  const v = $('sign-video'); if (v) { try { v.pause(); } catch (e) { /* ignore */ } v.srcObject = null; }
+}
+function readSignText(text) {
+  // Accept only My Banana sign links: mybanana.app (or this same site) with a store code.
+  let u; try { u = new URL(String(text || '').trim(), location.href); } catch (e) { return null; }
+  const host = u.hostname.replace(/^www\./, '');
+  if (host !== 'mybanana.app' && u.host !== location.host) return null;
+  const q = u.searchParams, c = clean(q.get('c'), 12), un = clean(q.get('u'), 12), k = clean(q.get('k'), 12);
+  return c || k ? { c, u: un, k } : null;
+}
+async function startSignScan() {
+  const status = $('signscan-status');
+  $('signscan-title').textContent = signKind === 'register' ? 'Scan the register sign' : 'Scan the store sign';
+  $('signscan-help').textContent = signKind === 'register'
+    ? 'Point your camera at the QR code on the My Banana sign by the register. Your coupon barcode opens next.'
+    : 'Point your camera at the QR code on the My Banana sign at the banana display. Your coupon unlocks right away.';
+  status.textContent = 'Starting the camera…';
+  stopSignScan(); signBusy = false;
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('no camera'), { name: 'NotSupported' });
+    signStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    if (screen !== 'signscan') { stopSignScan(); return; }
+    const v = $('sign-video'); v.srcObject = signStream; await v.play().catch(() => {});
+  } catch (e) {
+    status.textContent = e && e.name === 'NotAllowedError'
+      ? 'Camera access is off for My Banana. Turn it on in your browser settings, or scan the sign with your phone\'s camera app.'
+      : 'The camera did not open. Scan the sign with your phone\'s camera app instead.';
+    return;
+  }
+  if (!signDetector && 'BarcodeDetector' in window) { try { if ((await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) signDetector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { signDetector = null; } }
+  if (!signDetector && !signJsQR) { try { signJsQR = (await import('./vendor/jsqr.mjs')).default; } catch (e) { status.textContent = 'Could not load the sign reader. Check your connection.'; return; } }
+  status.textContent = 'Looking for the sign…';
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  let wrong = 0;
+  const tick = async () => {
+    if (!signStream || screen !== 'signscan') return;
+    const v = $('sign-video');
+    if (v.readyState >= 2 && v.videoWidth && !signBusy) {
+      let text = null;
+      try {
+        if (signDetector) { const found = await signDetector.detect(v); text = found && found[0] && found[0].rawValue; }
+        else {
+          const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+          cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+          ctx.drawImage(v, 0, 0, cv.width, cv.height);
+          const r = signJsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+          text = r && r.data;
+        }
+      } catch (e) { text = null; }
+      if (text) {
+        const sign = readSignText(text);
+        if (sign) {
+          signBusy = true; status.textContent = 'Got it. Opening your coupon…';
+          if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* ignore */ } }
+          stopSignScan();
+          if (!(await handleSign(sign.c, sign.u, sign.k))) { linkCode = sign.c; go('coupons'); }
+          return;
+        }
+        if (++wrong % 8 === 1) status.textContent = 'That code is not a My Banana store sign. Look for the sign with the My Banana logo.';
+      }
+    }
+    signTimer = setTimeout(tick, 200);
+  };
+  tick();
 }
 
 // ---- exit ----
