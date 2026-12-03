@@ -748,6 +748,7 @@ function showResult() {
   document.querySelectorAll('input[name=match]').forEach((i) => { i.checked = false; });
   $('match-stage-wrap').hidden = true;
   resetQuality();
+  checkRatings(current);
   go('result');
 }
 // ---- store offer: one sale or markdown from the shopper's store, matched to the stage scanned ----
@@ -771,9 +772,25 @@ async function drawOffer() {
 // ---- the result questions: fit, how they look, taking home ----
 // "How do they look?" is the shopper's opinion, one report per scan. "Looks great" counts as feedback too.
 function resetQuality() {
-  document.querySelectorAll('input[name=qi], input[name=fit], input[name=home]').forEach((i) => { i.checked = false; });
+  document.querySelectorAll('input[name=qi], input[name=fit], input[name=home], input[name=r_banana], input[name=r_display]').forEach((i) => { i.checked = false; });
+  paintStars();
   $('q-note').value = '';
 }
+// ---- star ratings: the bananas and the store's banana display (optional, only where the store has ratings on) ----
+function paintStars() {
+  ['r_banana', 'r_display'].forEach((name) => {
+    const v = Number(picked(name) || 0);
+    document.querySelectorAll('input[name=' + name + ']').forEach((i) => i.parentElement.classList.toggle('on', Number(i.value) <= v));
+  });
+}
+document.querySelectorAll('input[name=r_banana], input[name=r_display]').forEach((i) => i.addEventListener('change', paintStars));
+async function checkRatings(forScan) {
+  $('rate-card').hidden = true;
+  const sid = state.store && state.store.id;
+  if (!sid) return;
+  try { const { data } = await db.rpc('ratings_open', { p_store: sid }); if (data === true && current === forScan) $('rate-card').hidden = false; } catch (e) { /* stays hidden */ }
+}
+const starText = (v) => v == null ? '–' : '★ ' + Number(v).toFixed(1);
 // "Looks great" and a problem don't go together: picking one clears the other.
 document.querySelectorAll('input[name=qi]').forEach((i) => i.addEventListener('change', () => {
   if (!i.checked) return;
@@ -788,6 +805,11 @@ async function sendAnswers() {
   if ((fit || home) && !current.answersSent) {
     jobs.push(db.rpc('record_scan_answers', { p_scan_id: current.scanId, p_device_id: state.deviceId, p_fit: fit, p_take_home: home })
       .then((r) => { if (!r.error) { current.answersSent = true; logEvent('result_answers'); } return !r.error; }));
+  }
+  const rb = Number(picked('r_banana') || 0), rd = Number(picked('r_display') || 0);
+  if ((rb || rd) && !current.ratingsSent && !$('rate-card').hidden) {
+    jobs.push(db.rpc('record_scan_ratings', { p_scan_id: current.scanId, p_device_id: state.deviceId, p_banana: rb || null, p_display: rd || null })
+      .then((r) => { if (!r.error) { current.ratingsSent = true; logEvent('ratings'); } return !r.error; }));
   }
   const issues = [...document.querySelectorAll('input[name=qi]:checked')].map((i) => i.value);
   if (issues.length && !current.qualitySent) {
@@ -1126,7 +1148,29 @@ $('coupon-zip').addEventListener('input', () => {
   if (z.length === 5 || !z.length) { nearZip = z; state.couponZip = z; save(); showCouponStores(); }
 });
 const STATUS_WORD = { redeemed: 'Used', shown: 'Shown at the register', expired: 'Expired', voided: 'No longer valid' };
+// "Great bananas near you": stores shoppers rate highest for their bananas (only stores with ratings on and enough ratings).
+async function showGreatStores() {
+  const wrap = $('great-wrap'), box = $('great-stores');
+  let list = [];
+  try { const { data } = await db.rpc('public_store_ratings'); list = data || []; } catch (e) { list = []; }
+  wrap.hidden = !list.length; box.textContent = '';
+  if (!list.length) return;
+  if (nearMe && list.some((st) => st.lat != null)) list = list.map((st) => ({ ...st, miles: st.lat != null && st.lng != null ? milesBetween(nearMe, { lat: Number(st.lat), lng: Number(st.lng) }) : null }))
+    .sort((a, b) => (a.miles == null) - (b.miles == null) || (a.miles || 0) - (b.miles || 0));
+  list.slice(0, 10).forEach((st, i) => {
+    box.append(el('div', { className: 'list-item', style: 'align-items:center' }, [
+      el('span', { className: 'dot', textContent: String(i + 1), ariaHidden: 'true' }),
+      el('div', { style: 'flex:1' }, [
+        el('div', { style: 'font-weight:600', textContent: st.name }),
+        el('div', { className: 'small muted', textContent: [st.city, st.state].filter(Boolean).join(', ') + (st.miles != null ? ' · ' + (st.miles < 10 ? st.miles.toFixed(1) : Math.round(st.miles)) + ' mi' : '') }),
+        el('div', { className: 'small' }, [el('span', { className: 'star-line', textContent: starText(st.banana_avg) }), ' bananas · ',
+          el('span', { className: 'star-line', textContent: starText(st.display_avg) }), ' display · ' + st.ratings + ' rating' + (st.ratings === 1 ? '' : 's')]),
+        st.looks_great_pct != null ? el('div', { className: 'small muted', textContent: st.looks_great_pct + '% of shopper reports say "looks great"' }) : '']),
+      st.has_coupons ? el('span', { className: 'chip brass', textContent: 'Coupons' }) : '']));
+  });
+}
 async function showCouponStores() {
+  showGreatStores();
   const box = $('coupon-stores'), mineBox = $('coupon-mine');
   box.textContent = ''; box.append(el('p', { className: 'muted', textContent: 'Loading…' }));
   let stores = [], mine = [];

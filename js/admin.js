@@ -1017,7 +1017,7 @@ async function storesTab() {
   });
   const fld = (label, input) => el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: input.id, textContent: label }), input]);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Add a store' }), el('div', { className: 'grid-form' }, [fld('Store name', f.name), fld('Retailer or chain', f.retailer), fld('City', f.city), fld('State', f.state), fld('ZIP', f.zip), add])]));
-  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'Brand sold', 'Store offers', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
+  const table = el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Retailer or chain', 'Brand sold', 'Store offers', 'City', 'State', 'ZIP', 'Shown to shoppers', 'Shopper ratings on', 'Brands may see store name', ''].map((t) => el('th', { textContent: t })))])]);
   const body = el('tbody'); table.append(body);
   (data || []).forEach((s) => {
     const on = el('input', { type: 'checkbox', checked: s.active, ariaLabel: 'Show ' + s.name + ' to shoppers' });
@@ -1033,6 +1033,8 @@ async function storesTab() {
       if (perm.checked && !window.confirm('Only tick this if ' + s.name + ' has given permission for producers to see its name in brand reports. Continue?')) { perm.checked = false; return; }
       const { error: e } = await db.from('stores').update({ brands_may_see: perm.checked }).eq('id', s.id); if (e) { perm.checked = !perm.checked; toast('Could not change the permission.'); }
     });
+    const rate = el('input', { type: 'checkbox', checked: s.ratings_enabled !== false, ariaLabel: 'Shopper ratings on for ' + s.name });
+    rate.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ ratings_enabled: rate.checked }).eq('id', s.id); if (e) { rate.checked = !rate.checked; toast('Could not change ratings for this store.'); } else toast('Ratings ' + (rate.checked ? 'on' : 'off') + ' for ' + s.name + '.', true); });
     const del = el('button', { className: 'btn danger small', textContent: 'Delete' });
     del.addEventListener('click', async () => {
       if (!window.confirm('Delete ' + s.name + '? Scans already taken there stay in the log but lose the store name. To keep the name, turn the store off instead.')) return;
@@ -1040,11 +1042,12 @@ async function storesTab() {
       if (e) return toast('Could not delete the store.');
       view.textContent = ''; storesTab();
     });
-    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', {}, [br]), el('td', {}, [offers]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [perm]), el('td', {}, [del])]));
+    body.append(el('tr', {}, [el('td', { textContent: s.name }), el('td', {}, [ret]), el('td', {}, [br]), el('td', {}, [offers]), el('td', { textContent: s.city || '' }), el('td', { textContent: s.state || '' }), el('td', { textContent: s.zip || '' }), el('td', {}, [on]), el('td', {}, [rate]), el('td', {}, [perm]), el('td', {}, [del])]));
   });
-  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 10, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
+  if (!(data || []).length) body.append(el('tr', {}, [el('td', { colSpan: 11, className: 'muted', textContent: 'No stores yet. Until you add one, shoppers type their store name.' })]));
   view.append(el('div', { className: 'card' }, [el('div', { className: 'scroll' }, [table])]));
   view.append(el('p', { className: 'small muted', textContent: 'Store offers: Off hides them. "Included in plan" and "Paid add-on (on)" both let the store post sales and markdowns; set it back to Off to switch a paid add-on off.' }));
+  await ratingsCard();
   await storeLoginsCard(data || []);
   await supplySetupCard(data || []);
   await partnerLoginsCard(brandOpts);
@@ -1109,6 +1112,32 @@ async function supplySetupCard(storeList) {
 // Partner logins: chain buyers (mybanana.app/partner), FieldSpecs (mybanana.app/fieldspec, the stores of one chain or
 // one area), retailer QA (the QA inbox for one chain) and producer quality teams (their own brand only).
 const PARTNER_TYPES = [['buyer', 'Chain buyer'], ['specialist', 'FieldSpec'], ['quality', 'Retailer QA'], ['producer', 'Producer quality team']];
+// Shopper star ratings: one switch for every store, the public ranking, and its thresholds.
+// Each store also has its own "Shopper ratings on" box in the stores table.
+async function ratingsCard() {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Shopper ratings' }),
+    el('p', { className: 'small muted', textContent: 'Shoppers can give 1 to 5 stars for the bananas and the banana display after a scan. Ratings show in the store, chain and brand reports. The public "Great bananas near you" list on the Coupons screen shows only stores with ratings on, enough ratings in the last 30 days, and a high banana rating; lower-rated stores are never listed.' })]);
+  view.append(card);
+  const { data, error } = await db.from('rating_settings').select('*').eq('id', 1).maybeSingle();
+  if (error || !data) { card.append(el('div', { className: 'note err', textContent: 'Could not load the rating settings.' })); return; }
+  const allOn = el('input', { type: 'checkbox', id: 'rt-all', checked: data.ratings_on });
+  const rankOn = el('input', { type: 'checkbox', id: 'rt-rank', checked: data.ranking_on });
+  const minN = el('input', { type: 'number', id: 'rt-min', min: 1, max: 100, value: data.ranking_min_ratings, style: 'width:90px' });
+  const minAvg = el('select', { id: 'rt-avg', style: 'width:auto' }, ['3.5', '4.0', '4.5'].map((v) => el('option', { value: v, textContent: v + ' stars and up', selected: Number(data.ranking_min_avg).toFixed(1) === v })));
+  const save = el('button', { className: 'btn primary', textContent: 'Save rating settings' });
+  save.addEventListener('click', async () => {
+    const n = Number(minN.value);
+    if (!(n >= 1 && n <= 100)) return toast('Minimum ratings must be 1 to 100.');
+    const { error: e } = await db.from('rating_settings').update({ ratings_on: allOn.checked, ranking_on: rankOn.checked, ranking_min_ratings: n, ranking_min_avg: Number(minAvg.value), updated_at: new Date().toISOString() }).eq('id', 1);
+    if (e) return toast('Could not save the rating settings.');
+    toast(allOn.checked ? 'Rating settings saved.' : 'Ratings are off for every store.', true);
+  });
+  const opt = (input, text) => el('label', { className: 'opt' }, [input, el('span', { textContent: text })]);
+  card.append(opt(allOn, 'Shopper ratings on (all stores)'), opt(rankOn, 'Show the "Great bananas near you" list'),
+    el('div', { className: 'grid-form' }, [el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: 'rt-min', textContent: 'Ratings needed to be listed (30 days)' }), minN]),
+      el('div', { className: 'field' }, [el('label', { className: 'label', htmlFor: 'rt-avg', textContent: 'Banana rating needed' }), minAvg]), save]));
+}
+
 async function partnerLoginsCard(brandOpts) {
   const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Chain, FieldSpec, QA and producer logins' }),
     el('p', { className: 'small muted', textContent: 'Chain buyers see every store whose "Retailer or chain" matches the chain name. A FieldSpec sees the stores of that chain in their area (blank area = all) and sends concerns with photos at mybanana.app/fieldspec. Retailer QA gets the chain\'s concerns by email and records DC findings at mybanana.app/partner. Producer logins see their own brand only, with stores unnamed unless the store gave permission.' })]);
