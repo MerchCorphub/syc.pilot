@@ -21,6 +21,15 @@
     <div class="body">
       <div class="note" id="session-note" hidden></div>
       <p class="small muted" id="cobrand" style="text-align:center" hidden data-no-translate></p>
+      <div class="card stack" id="welcome-coupons" hidden>
+        <div class="q-head"><strong id="welcome-coupons-title">Banana coupons near you</strong><span class="chip brass">Save</span></div>
+        <p class="small" id="welcome-coupons-line" style="margin:0"></p>
+        <button class="btn brass" id="welcome-my-coupon" hidden>Open my coupon</button>
+        <div class="inline" style="gap:8px;flex-wrap:wrap">
+          <button class="btn" data-scan-sign="display" style="flex:1">Scan the store sign</button>
+          <button class="btn" data-go="coupons" style="flex:1" id="welcome-coupons-go">See coupons</button>
+        </div>
+      </div>
       <img class="hero" src="icons/welcome.jpg" alt="My Banana" width="150" height="150">
       <h1>Check your banana color in seconds</h1>
       <p>Point your phone camera at the bananas. We show which of four color stages they are today.</p>
@@ -28,11 +37,6 @@
         <div><span class="dot">1</span><span>Scan with your camera</span></div>
         <div><span class="dot">2</span><span>See your color stage and save it</span></div>
         <div><span class="dot">3</span><span>Answer a short survey</span></div>
-      </div>
-      <div class="card stack" id="welcome-coupons" hidden>
-        <div class="q-head"><strong>Banana coupons near you</strong><span class="chip brass">Save</span></div>
-        <p class="small" id="welcome-coupons-line" style="margin:0"></p>
-        <button class="btn brass" data-go="coupons">Get a banana coupon</button>
       </div>
       <p class="small muted" style="text-align:center">Run a grocery store? <a href="join/">Become a Founding Store</a></p>
     </div>
@@ -303,6 +307,7 @@
     <div class="body">
       <h1>Banana coupons</h1>
       <p>Unlock a coupon by scanning the My Banana sign at the store's banana display. At checkout, scan the sign by the register to show your coupon barcode.</p>
+      <button class="btn brass" data-scan-sign="display">Scan the store sign</button>
       <div class="stack" id="coupon-mine-wrap" hidden>
         <h2>My banana coupons</h2>
         <div class="card" id="coupon-mine"></div>
@@ -319,6 +324,22 @@
     <div class="foot"><button class="btn" data-go="welcome">Done</button></div>
   </section>
 
+  <!-- In-app reader for the My Banana store signs (banana display and register) -->
+  <section data-screen="signscan" hidden>
+    <header class="bar"><button class="back" id="signscan-back">Back</button><div class="brand">My Banana</div><span class="chip brass">Scan sign</span></header>
+    <div class="body">
+      <h1 id="signscan-title">Scan the store sign</h1>
+      <p id="signscan-help">Point your camera at the QR code on the My Banana sign.</p>
+      <div style="position:relative;border-radius:8px;overflow:hidden;background:#111;aspect-ratio:1/1;max-width:420px;width:100%;margin:0 auto">
+        <video id="sign-video" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;display:block"></video>
+        <div aria-hidden="true" style="position:absolute;inset:18%;border:3px solid rgba(255,255,255,.9);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)"></div>
+      </div>
+      <p class="small" id="signscan-status" role="status" style="text-align:center;margin:0">Starting the camera…</p>
+      <p class="small muted" style="margin:0">If the camera does not open, scan the sign with your phone's camera app instead.</p>
+    </div>
+    <div class="foot"><button class="btn" id="signscan-cancel">Cancel</button></div>
+  </section>
+
   <!-- One banana coupon: unlocked at the banana display, barcode shown after scanning the register sign -->
   <section data-screen="mycoupon" hidden>
     <header class="bar"><button class="back" data-go="coupons">Back</button><div class="brand">My Banana</div><span class="chip brass">Coupon</span></header>
@@ -327,9 +348,10 @@
       <div class="card stack" id="mycoupon-next" hidden>
         <h2>At checkout</h2>
         <ol style="margin:0;padding-left:20px">
-          <li>Scan the My Banana sign by the register with your phone camera.</li>
+          <li>Scan the My Banana sign by the register.</li>
           <li>Your coupon barcode opens here. Hand your phone to the cashier.</li>
         </ol>
+        <button class="btn brass" data-scan-sign="register">Scan the register sign</button>
       </div>
       <div class="card stack" id="mycoupon-barcode" hidden>
         <span class="label">Cashier: scan this barcode</span>
