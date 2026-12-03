@@ -4,6 +4,7 @@ import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, READER_VERSION, STAGES, SCAN,
 import { readSource, knnReady, estimateDistance, peelProfile } from './reader.js';
 import { classify, effectiveRefs, isDim } from './classify.js';
 import { startI18n, getLang } from './i18n.js';
+import { barcodeSvg } from './barcode.js';
 
 // Shoppers are never signed in; keep this client separate from any admin session.
 const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -1060,7 +1061,6 @@ function showSaved() {
 // ---- banana coupons: stores release them, shoppers claim one and use it at the register ----
 const cMoney = (v) => '$' + Number(v || 0).toFixed(2);
 const cWhen = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-let openCoupon = null;
 async function checkCouponStores() {
   try {
     const { data } = await db.rpc('coupon_stores');
@@ -1074,8 +1074,13 @@ async function checkCouponStores() {
 function couponTerms(c) {
   return cMoney(c.amount) + ' off bananas with a ' + cMoney(c.min_purchase) + ' purchase';
 }
-// How shoppers find a store: its coupon link (mybanana.app/?c=CODE from the QR sign or a post), their location, or a ZIP code.
-const linkCode = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+// How shoppers find a store: its coupon link (mybanana.app/?c=CODE from a post or flyer), their location, or a ZIP code.
+// In the store: the sign at the banana display (?c=CODE&u=UNLOCK) unlocks a coupon; the sign by the register (?k=CHECKOUT)
+// shows the store's register barcode for today's coupon.
+const params = new URLSearchParams(location.search);
+const clean = (v, n) => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, n);
+const linkCode = clean(params.get('c'), 12), unlockCode = clean(params.get('u'), 12), checkoutCode = clean(params.get('k'), 12);
+if (linkCode || checkoutCode) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* keep the address */ } }
 let nearMe = null;                                     // { lat, lng } once the shopper allows location
 let nearZip = (state.couponZip || '');
 const milesBetween = (a, b) => {
@@ -1111,6 +1116,7 @@ $('coupon-zip').addEventListener('input', () => {
   const z = $('coupon-zip').value.replace(/\D/g, '').slice(0, 5);
   if (z.length === 5 || !z.length) { nearZip = z; state.couponZip = z; save(); showCouponStores(); }
 });
+const STATUS_WORD = { redeemed: 'Used', shown: 'Shown at the register', expired: 'Expired', voided: 'No longer valid' };
 async function showCouponStores() {
   const box = $('coupon-stores'), mineBox = $('coupon-mine');
   box.textContent = ''; box.append(el('p', { className: 'muted', textContent: 'Loading…' }));
@@ -1122,10 +1128,10 @@ async function showCouponStores() {
   const live = mine.filter((c) => c.status === 'claimed');
   $('coupon-mine-wrap').hidden = !mine.length; mineBox.textContent = '';
   mine.slice(0, 10).forEach((c) => {
-    const status = c.status === 'claimed' ? 'Good through ' + cWhen(new Date(new Date(c.expires_at).getTime() - 60000).toISOString()) : c.status === 'redeemed' ? 'Used' : c.status === 'expired' ? 'Expired' : 'No longer valid';
     const row = el('div', { className: 'list-item', style: 'align-items:center' }, [
-      el('div', { style: 'flex:1' }, [el('div', { style: 'font-weight:600', textContent: c.store_name }), el('div', { className: 'small', textContent: couponTerms(c) }), el('div', { className: 'small muted', textContent: status })]),
-      c.status === 'claimed' ? el('button', { className: 'btn small brass', textContent: 'Show' }) : el('span', { className: 'chip' + (c.status === 'redeemed' ? ' ok' : ''), textContent: c.status === 'redeemed' ? 'Used' : 'Expired' })]);
+      el('div', { style: 'flex:1' }, [el('div', { style: 'font-weight:600', textContent: c.store_name }), el('div', { className: 'small', textContent: couponTerms(c) }),
+        el('div', { className: 'small muted', textContent: c.status === 'claimed' ? 'Good today' : STATUS_WORD[c.status] || '' })]),
+      c.status === 'claimed' ? el('button', { className: 'btn small brass', textContent: 'Open' }) : el('span', { className: 'chip' + (c.status === 'shown' || c.status === 'redeemed' ? ' ok' : ''), textContent: STATUS_WORD[c.status] || '' })]);
     if (c.status === 'claimed') row.querySelector('button').addEventListener('click', () => showMyCoupon(c));
     mineBox.append(row);
   });
@@ -1139,18 +1145,9 @@ async function showCouponStores() {
   sortStores(stores).forEach((st) => {
     const have = live.find((c) => c.store_id === st.id);
     const fromLink = linkCode && st.link === linkCode;
-    const btn = el('button', { className: 'btn small ' + (have ? '' : 'brass'), textContent: have ? 'Show my coupon' : 'Claim', disabled: !have && st.left < 1 });
-    btn.addEventListener('click', async () => {
-      if (have) return showMyCoupon(have);
-      btn.disabled = true;
-      try {
-        await ensureDevice();
-        const { data, error } = await db.rpc('coupon_claim', { p_device: state.deviceId, p_store: st.id });
-        if (error || !data) throw error || new Error('no data');
-        if (!data.ok) { toast(data.message); btn.disabled = false; return; }
-        showMyCoupon(Object.assign({ store_name: st.name }, data.coupon));
-      } catch (e) { btn.disabled = false; toast('Could not claim a coupon right now. Check your connection and try again.'); }
-    });
+    let action;
+    if (have) { action = el('button', { className: 'btn small brass', textContent: 'Open my coupon' }); action.addEventListener('click', () => showMyCoupon(have)); }
+    else action = el('span', { className: 'chip' + (st.left > 0 ? ' brass' : ''), textContent: st.left > 0 ? 'Unlock in store' : 'None left' });
     const miles = nearMe && st.lat != null && st.lng != null ? milesBetween(nearMe, { lat: Number(st.lat), lng: Number(st.lng) }) : null;
     box.append(el('div', { className: 'list-item', style: 'align-items:center' + (fromLink ? ';background:var(--brass-soft);border-radius:6px;padding:12px' : '') }, [
       el('div', { style: 'flex:1' }, [
@@ -1158,36 +1155,49 @@ async function showCouponStores() {
         el('div', { style: 'font-weight:600', textContent: st.name }),
         el('div', { className: 'small muted', textContent: [st.city, st.state].filter(Boolean).join(', ') + (miles != null ? ' · ' + (miles < 10 ? miles.toFixed(1) : Math.round(miles)) + ' mi' : '') }),
         el('div', { className: 'small', textContent: couponTerms(st) }),
-        el('div', { className: 'small muted', textContent: st.left > 0 ? st.left + ' left' : 'None left right now' })]), btn]));
+        el('div', { className: 'small muted', textContent: st.left > 0 ? (have ? 'Unlocked today' : 'Scan the sign at the banana display to unlock') : 'None left right now' })]), action]));
   });
 }
 function showMyCoupon(c) {
-  openCoupon = c;
   const card = $('mycoupon-card'); card.textContent = '';
-  const ends = new Date(new Date(c.expires_at).getTime() - 60000).toISOString();
   card.append(el('span', { className: 'chip brass', textContent: c.store_name || 'Banana coupon' }),
-    el('strong', { textContent: couponTerms(c) }),
-    el('div', { className: 'code big', textContent: c.code }),
-    el('div', { className: 'small', textContent: 'Show this code at the register. The cashier rings up your bananas, then takes the coupon off.' }),
-    el('div', { className: 'small muted', textContent: (c.status && c.status !== 'claimed') ? (c.status === 'redeemed' ? 'Used' : 'No longer valid') : 'Good through ' + cWhen(ends) + '. One use.' }));
-  $('cashier-box').hidden = true; $('cashier-msg').hidden = true; $('cashier-pin').value = ''; $('cashier-total').value = '';
-  $('cashier-open').hidden = !!(c.status && c.status !== 'claimed');
+    el('strong', { style: 'font-size:20px', textContent: couponTerms(c) }),
+    el('div', { className: 'small', textContent: c.barcode ? 'Ring up your bananas and the rest of your order first. The coupon goes on at the end.' : 'Unlocked. Good today, until the store closes or midnight.' }),
+    el('div', { className: 'small muted', textContent: 'Coupon ' + c.code }));
+  $('mycoupon-next').hidden = !!c.barcode;
+  $('mycoupon-barcode').hidden = !c.barcode;
+  const box = $('barcode-box'); box.textContent = '';
+  if (c.barcode) {
+    try { box.append(barcodeSvg(c.barcode, Math.min(340, window.innerWidth - 64))); } catch (e) { box.append(el('p', { className: 'muted', textContent: 'Type the numbers below.' })); }
+    $('barcode-digits').textContent = c.barcode;
+    $('barcode-note').textContent = 'Up to ' + cMoney(c.amount) + ' off bananas with a ' + cMoney(c.min_purchase) + ' purchase. No more than the price of the bananas.';
+  }
   go('mycoupon');
 }
-$('cashier-open').addEventListener('click', () => { $('cashier-box').hidden = false; $('cashier-open').hidden = true; $('cashier-total').focus(); });
-$('cashier-redeem').addEventListener('click', async () => {
-  const msg = $('cashier-msg'); msg.hidden = true;
-  if (!openCoupon) return;
-  if (!$('cashier-total').value || !$('cashier-pin').value) { msg.className = 'note err'; msg.textContent = 'Enter the purchase total and the store PIN.'; msg.hidden = false; return; }
-  $('cashier-redeem').disabled = true;
-  try {
-    const { data, error } = await db.rpc('coupon_redeem_with_pin', { p_device: state.deviceId, p_code: openCoupon.code, p_pin: $('cashier-pin').value, p_basket: Number($('cashier-total').value) });
-    if (error || !data) throw error || new Error('no data');
-    msg.className = 'note ' + (data.ok ? 'ok' : 'err'); msg.textContent = data.message; msg.hidden = false;
-    if (data.ok) { openCoupon.status = 'redeemed'; $('cashier-pin').value = ''; }
-  } catch (e) { msg.className = 'note err'; msg.textContent = 'Could not mark it used right now. Check the connection, or redeem on the store page.'; msg.hidden = false; }
-  $('cashier-redeem').disabled = false;
-});
+async function openFromSign() {
+  // banana display sign: unlock today's coupon
+  if (linkCode && unlockCode) {
+    try {
+      await ensureDevice();
+      const { data, error } = await db.rpc('coupon_unlock', { p_device: state.deviceId, p_link: linkCode, p_unlock: unlockCode });
+      if (error || !data) throw error || new Error('no data');
+      if (data.ok) return showMyCoupon(data.coupon);
+      toast(data.message);
+    } catch (e) { toast('Could not unlock the coupon right now. Check your connection and scan the sign again.'); }
+    return go('coupons');
+  }
+  // register sign: show the barcode for today's coupon
+  if (checkoutCode) {
+    try {
+      const { data, error } = await db.rpc('coupon_checkout', { p_device: state.deviceId, p_checkout: checkoutCode });
+      if (error || !data) throw error || new Error('no data');
+      if (data.ok) return showMyCoupon(data.coupon);
+      toast(data.message);
+    } catch (e) { toast('Could not open your coupon right now. Check your connection and scan the sign again.'); }
+    return go('coupons');
+  }
+  return openFromSign();
+}
 
 // ---- exit ----
 $('exit-app').addEventListener('click', () => {
@@ -1206,7 +1216,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 
 startI18n();
 if (state.store && state.store.id) loadCobrand();
-go(linkCode ? 'coupons' : 'welcome');
+openFromSign();
 
 // Patent notice on every shopper screen
 document.querySelectorAll('.foot').forEach((f) => { const p = document.createElement('p'); p.className = 'patent'; p.textContent = 'Patent Pending · U.S. App. No. 19/836,387'; f.append(p); });
