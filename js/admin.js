@@ -1350,8 +1350,8 @@ async function signupsTab() {
     const contact = el('td', {}, [el('div', { textContent: r.contact_name }), el('div', { className: 'small muted', textContent: r.contact_role || '' })]);
     const reach = el('td', {}, [r.phone ? el('div', {}, [el('a', { href: 'tel:' + r.phone.replace(/[^0-9+]/g, ''), textContent: r.phone })]) : '', r.email ? el('div', {}, [el('a', { href: 'mailto:' + r.email, textContent: r.email })]) : '']);
     body.append(el('tr', {}, [el('td', { textContent: fmt(r.created_at) }), el('td', {}, [el('strong', { textContent: r.store_name }), el('div', { className: 'small muted', textContent: r.chain_name || '' })]),
-      contact, reach, el('td', { textContent: [r.street, r.city, r.state, r.zip].filter(Boolean).join(', ') }), el('td', { textContent: Number(r.daily_transactions).toLocaleString('en-US') }),
-      el('td', { textContent: r.plan }), el('td', { textContent: r.preferred_start || '' }), el('td', { className: 'small', textContent: r.notes || '' }), el('td', {}, [st]), el('td', {}, [note]), el('td', {}, [del])]));
+      contact, reach, el('td', { textContent: [r.street, r.city, r.state, r.zip].filter(Boolean).join(', ') }), el('td', { textContent: r.daily_transactions ? Number(r.daily_transactions).toLocaleString('en-US') : '' }),
+      el('td', { textContent: r.plan || '' }), el('td', { textContent: r.preferred_start || '' }), el('td', { className: 'small', textContent: r.notes || '' }), el('td', {}, [st]), el('td', {}, [note]), el('td', {}, [del])]));
   });
   if (!list.length) body.append(el('tr', {}, [el('td', { colSpan: 12, className: 'muted', textContent: 'No sign-ups yet. Share mybanana.app/join with stores.' })]));
   view.append(el('div', { className: 'card' }, [el('div', { className: 'scroll' }, [t])]));
