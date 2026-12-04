@@ -106,6 +106,7 @@ let eatTime = null;         // desiredEatingTime: today | tomorrow | 2_3_days | 
 let eatReturn = false;      // true when the shopper is changing the plan from a result
 
 let screen = null;
+let pts = null;                                        // points status (Rewards)
 function go(name) {
   if (STARTS_WORK.includes(name)) {
     if (!sessionStart) startSession();                       // tapping Start scan after a session ended opens a new one
@@ -131,8 +132,9 @@ function go(name) {
   if (name === 'saved') showSaved();
   if (name === 'thanks') showThanks();
   if (name === 'coupons') showCouponStores();
+  if (name === 'rewards') showRewards();
   if (name === 'signscan') startSignScan();
-  if (name === 'welcome') checkCouponStores();
+  if (name === 'welcome') { checkCouponStores(); loadPoints(); }
   window.scrollTo(0, 0);
 }
 document.addEventListener('click', (e) => {
@@ -847,6 +849,7 @@ $('save-scan').addEventListener('click', async () => {
   state.scans.unshift({ id: current.scanId, stage: current.stage.num, store: current.store, at: Date.now(), survey: false });
   state.scans = state.scans.slice(0, 50); save();
   justSaved = true;
+  pointsToast();
   go(sessionSurveyDone ? 'thanks' : 'survey');    // one survey per session, then the thank-you
 });
 $('change-plan').addEventListener('click', () => { eatReturn = true; go('eat'); });
@@ -996,6 +999,7 @@ $('survey-send').addEventListener('click', async () => {
     const mine = state.scans.find((s) => s.id === scanId);
     if (mine) { mine.survey = true; save(); }
     sessionSurveyDone = true;
+    pointsToast();
   }
   if (result && result.status === 'coupon') {
     state.coupons = [{ code: result.code, offer_text: result.offer_text, value: result.value, expires_on: result.expires_on, sponsor_name: result.sponsor_name, terms: result.terms, status: 'issued' }]
@@ -1220,6 +1224,7 @@ function showMyCoupon(c) {
     el('div', { className: 'small muted', textContent: 'Coupon ' + c.code }));
   $('mycoupon-next').hidden = !!c.barcode;
   $('mycoupon-barcode').hidden = !c.barcode;
+  $('barcode-label').textContent = 'Cashier: scan this barcode';
   const box = $('barcode-box'); box.textContent = '';
   if (c.barcode) {
     try { box.append(barcodeSvg(c.barcode, Math.min(340, window.innerWidth - 64))); } catch (e) { box.append(el('p', { className: 'muted', textContent: 'Type the numbers below.' })); }
@@ -1228,6 +1233,116 @@ function showMyCoupon(c) {
   }
   go('mycoupon');
 }
+// ---- points and free-banana rewards ----
+const KIND = { scan: 'Banana scan', survey: 'Survey', rating: 'Store rating', quality: 'Quality report', bonus: 'Bonus', adjust: 'Adjustment' };
+async function loadPoints() {
+  if (!state.deviceId) return null;
+  try { const { data } = await db.rpc('points_status', { p_device: state.deviceId }); pts = data || null; } catch (e) { /* keep the last */ }
+  $('welcome-points').hidden = !(pts && pts.on);
+  if (pts) $('welcome-points-n').textContent = '★ ' + pts.balance + (pts.active ? ' · free banana ready' : '');
+  return pts;
+}
+// After a scan or survey is sent: show the points just earned.
+async function pointsToast() {
+  const before = pts ? pts.balance : null;
+  const p = await loadPoints();
+  if (p && p.on && before != null && p.balance > before) toast('+' + (p.balance - before) + ' points · ' + p.balance + ' total', true);
+}
+function showMyReward(r, atRegister) {
+  const card = $('mycoupon-card'); card.textContent = '';
+  card.append(el('span', { className: 'chip brass', textContent: r.store_name || 'Free banana' }),
+    el('strong', { style: 'font-size:20px', textContent: 'One free banana' }),
+    el('div', { className: 'small', textContent: r.sponsor ? 'Courtesy of ' + r.sponsor + ', from your My Banana points.' : 'From your My Banana points.' }),
+    el('div', { className: 'small', textContent: atRegister ? 'Show this to the cashier at the end of your order.' : 'Good today at ' + r.store_name + ', until the store closes or midnight.' }),
+    el('div', { className: 'small muted', textContent: 'Reward ' + r.code }));
+  $('mycoupon-next').hidden = !!atRegister;
+  $('mycoupon-barcode').hidden = !atRegister;
+  const box = $('barcode-box'); box.textContent = '';
+  if (atRegister) {
+    $('barcode-label').textContent = r.barcode ? 'Cashier: scan this barcode' : 'Cashier: free banana reward';
+    if (r.barcode) {
+      try { box.append(barcodeSvg(r.barcode, Math.min(340, window.innerWidth - 64))); } catch (e) { box.append(el('p', { className: 'muted', textContent: 'Type the numbers below.' })); }
+      $('barcode-digits').textContent = r.barcode;
+    } else { box.append(el('strong', { style: 'color:#1b2a4e;font-size:18px', textContent: 'Free banana reward' })); $('barcode-digits').textContent = r.code; }
+    $('barcode-note').textContent = 'Cashier: one banana free, up to ' + cMoney(r.value) + '. ' + (r.barcode ? '' : 'Apply it by hand and write the reward code on the receipt. ') + 'My Banana pays the store back.';
+  }
+  go('mycoupon');
+}
+async function showRewards() {
+  const p = await loadPoints();
+  if (!p) { $('pts-next').textContent = 'Scan your first bananas to start earning points.'; return; }
+  const r = p.rules, need = Math.max(0, r.reward_points - p.balance);
+  $('pts-balance').textContent = String(p.balance);
+  $('pts-bar').style.width = Math.min(100, Math.round((p.balance / r.reward_points) * 100)) + '%';
+  $('pts-next').textContent = !p.on ? 'Points are paused right now.' : need ? need + ' more points to a free banana (' + r.reward_points + ' points).' : 'You have enough points for a free banana!';
+  $('pts-sponsor').hidden = !p.sponsor; $('pts-sponsor').textContent = p.sponsor ? 'Free bananas courtesy of ' + p.sponsor + '.' : '';
+  // active reward
+  const act = $('pts-active'); act.textContent = ''; act.hidden = !p.active;
+  if (p.active) {
+    const open = el('button', { className: 'btn brass', textContent: 'Open my free banana' });
+    open.addEventListener('click', () => showMyReward(p.active, false));
+    act.append(el('h2', { style: 'margin:0', textContent: 'Free banana ready' }), el('p', { className: 'small', style: 'margin:0', textContent: 'Good today at ' + p.active.store_name + '. At checkout, scan the My Banana sign by the register.' }), open);
+  }
+  // claim
+  const canClaim = p.on && !p.active && need === 0 && p.stores.length > 0;
+  $('pts-claim').hidden = !canClaim;
+  if (canClaim) {
+    const sel = $('pts-store'); sel.textContent = '';
+    p.stores.forEach((s) => sel.append(el('option', { value: s.id, textContent: s.name + (s.city ? ' · ' + s.city : '') })));
+    if (state.store && p.stores.some((s) => s.id === state.store.id)) sel.value = state.store.id;
+  }
+  if (p.on && !p.active && need === 0 && !p.stores.length) { $('pts-next').textContent += ' No store is taking free-banana rewards yet. Your points are saved.'; }
+  // rules
+  const rules = $('pts-rules'); rules.textContent = '';
+  [['Scan bananas at a listed store', r.scan, 'once per store each day'], ['Answer the short survey', r.survey, 'after a scan'], ['Rate the store', r.rating, 'after a scan'], ['Send a quality report', r.quality, 'after a scan']]
+    .filter((x) => x[1] > 0).forEach(([t, n, w]) => rules.append(el('div', { className: 'list-item' }, [el('span', { style: 'flex:1', textContent: t + ' (' + w + ')' }), el('strong', { className: 'star-line', textContent: '+' + n })])));
+  $('pts-cap').textContent = 'Up to ' + r.daily_cap + ' points a day. Today: ' + p.today + '.';
+  // account
+  $('pts-keep-text').textContent = p.account ? 'Your points are saved to ' + p.account + '. Sign in with the same email on another phone to use them there.' : 'Points are saved on this phone. Add your email to keep them if you change phones, and to use them on more than one phone.';
+  $('pts-keep-form').hidden = !!p.account;
+  // history
+  const h = $('pts-history'); h.textContent = '';
+  const rows = p.history.map((x) => ({ at: x.at, t: (KIND[x.kind] || x.kind) + (x.store ? ' · ' + x.store : ''), n: (x.points > 0 ? '+' : '') + x.points }))
+    .concat(p.rewards.map((x) => ({ at: x.at, t: 'Free banana · ' + x.store + (x.status === 'expired' ? ' (not used, points returned)' : ''), n: x.status === 'expired' ? '0' : '−' + x.points })))
+    .sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 15);
+  if (!rows.length) h.append(el('p', { className: 'muted', style: 'margin:0', textContent: 'No points yet.' }));
+  rows.forEach((x) => h.append(el('div', { className: 'list-item' }, [el('span', { style: 'flex:1', textContent: new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + x.t }), el('strong', { textContent: x.n })])));
+  // terms
+  const terms = $('pts-terms'); terms.textContent = '';
+  ['Earn points by using My Banana at a store listed in the app. Points are for using the app and answering; what you answer never changes your points.',
+   'Up to ' + r.daily_cap + ' points a day. Points expire ' + r.expiry_days + ' days after you earn them.',
+   r.reward_points + ' points = one free banana (up to ' + cMoney(r.reward_value) + '), good the day you claim it at a participating store, shown at the register. One free banana waiting at a time. A free banana you don\'t use gives its points back.',
+   'Points and rewards have no cash value and can\'t be sold or transferred. Free bananas are paid for by My Banana' + (p.sponsor ? ' and ' + p.sponsor : '') + ', not by the store.',
+   'For shoppers 13 and older. My Banana may change or end the points program; points earned stay usable for at least 30 days after notice in the app.',
+   'Your email, if you add one, is used only to keep your points and send sign-in codes.'].forEach((t) => terms.append(el('p', { style: 'margin:0', textContent: t })));
+}
+$('pts-claim-btn').addEventListener('click', async () => {
+  const b = $('pts-claim-btn'); b.disabled = true;
+  try {
+    const { data, error } = await db.rpc('points_redeem', { p_device: state.deviceId, p_store: $('pts-store').value });
+    if (error || !data) throw error || new Error('none');
+    if (!data.ok) { toast(data.message); return; }
+    await loadPoints(); showMyReward(data.reward, false);
+  } catch (e) { toast('Could not get your free banana right now. Try again.'); } finally { b.disabled = false; }
+});
+$('pts-send').addEventListener('click', async () => {
+  const email = $('pts-email').value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return toast('Check the email address.');
+  await ensureDevice();
+  $('pts-send').disabled = true;
+  try {
+    const { data } = await db.functions.invoke('points-account', { body: { action: 'send', email, device: state.deviceId } });
+    if (data && data.ok) { $('pts-code-wrap').hidden = false; $('pts-code').focus(); toast('Code sent. Check your email.', true); } else toast((data && data.message) || 'Could not send a code right now.');
+  } catch (e) { toast('Could not send a code right now.'); } finally { $('pts-send').disabled = false; }
+});
+$('pts-verify').addEventListener('click', async () => {
+  $('pts-verify').disabled = true;
+  try {
+    const { data } = await db.functions.invoke('points-account', { body: { action: 'verify', email: $('pts-email').value.trim(), device: state.deviceId, code: $('pts-code').value.trim() } });
+    if (data && data.ok) { toast('Your points are saved to your email.', true); $('pts-code').value = ''; $('pts-code-wrap').hidden = true; showRewards(); } else toast((data && data.message) || 'That code did not work.');
+  } catch (e) { toast('Could not check the code right now.'); } finally { $('pts-verify').disabled = false; }
+});
+
 async function openFromSign() {
   if (await handleSign(linkCode, unlockCode, checkoutCode)) return;
   // plain visit (or a store coupon link): normal start
@@ -1254,6 +1369,8 @@ async function handleSign(linkCode, unlockCode, checkoutCode) {
       const { data, error } = await db.rpc('coupon_checkout', { p_device: state.deviceId, p_checkout: checkoutCode });
       if (error || !data) throw error || new Error('no data');
       if (data.ok) { showMyCoupon(data.coupon); return true; }
+      const rw = await db.rpc('reward_checkout', { p_device: state.deviceId, p_checkout: checkoutCode });
+      if (rw.data && rw.data.ok) { showMyReward(rw.data.reward, true); return true; }
       toast(data.message);
     } catch (e) { toast('Could not open your coupon right now. Check your connection and scan the sign again.'); }
     go('coupons'); return true;

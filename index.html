@@ -30,6 +30,7 @@
           <button class="btn" data-go="coupons" style="flex:1" id="welcome-coupons-go">See coupons</button>
         </div>
       </div>
+      <button class="btn" id="welcome-points" data-go="rewards" hidden style="justify-content:space-between"><span>My points</span><strong id="welcome-points-n" class="star-line"></strong></button>
       <img class="hero" src="icons/welcome.jpg" alt="My Banana" width="150" height="150">
       <h1>Check your banana color in seconds</h1>
       <p>Point your phone camera at the bananas. We show which of four color stages they are today.</p>
@@ -346,6 +347,56 @@
     <div class="foot"><button class="btn" data-go="welcome">Done</button></div>
   </section>
 
+  <!-- Points and free-banana rewards -->
+  <section data-screen="rewards" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Back</button><div class="brand">My Banana</div><span class="chip brass">Points</span></header>
+    <div class="body">
+      <div class="card stack" style="text-align:center">
+        <span class="label">My points</span>
+        <div id="pts-balance" style="font-size:48px;font-weight:700;line-height:1;color:var(--navy)">0</div>
+        <div style="height:12px;background:var(--surface-2);border-radius:6px;overflow:hidden" aria-hidden="true"><div id="pts-bar" style="height:100%;width:0;background:var(--brass)"></div></div>
+        <p class="small" id="pts-next" style="margin:0"></p>
+        <p class="small muted" id="pts-sponsor" style="margin:0" hidden></p>
+      </div>
+      <div class="card stack" id="pts-active" hidden></div>
+      <div class="card stack" id="pts-claim" hidden>
+        <h2 style="margin:0">Get your free banana</h2>
+        <p class="small" style="margin:0">Pick the store where you'll use it today. Show it at the register before the day ends.</p>
+        <label class="label" for="pts-store">Store</label>
+        <select id="pts-store"></select>
+        <button class="btn brass" id="pts-claim-btn">Use points for a free banana</button>
+      </div>
+      <div class="card stack">
+        <h2 style="margin:0">How to earn</h2>
+        <div id="pts-rules" class="stack" style="gap:6px"></div>
+        <p class="small muted" style="margin:0" id="pts-cap"></p>
+      </div>
+      <div class="card stack" id="pts-keep">
+        <h2 style="margin:0">Keep your points</h2>
+        <p class="small" style="margin:0" id="pts-keep-text">Points are saved on this phone. Add your email to keep them if you change phones, and to use them on more than one phone.</p>
+        <div id="pts-keep-form" class="stack" style="gap:8px">
+          <label class="label" for="pts-email">Email</label>
+          <input type="email" id="pts-email" autocomplete="email" maxlength="160">
+          <button class="btn" id="pts-send">Email me a code</button>
+          <div id="pts-code-wrap" class="stack" style="gap:8px" hidden>
+            <label class="label" for="pts-code">6-digit code from the email</label>
+            <input type="text" id="pts-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+            <button class="btn primary" id="pts-verify">Keep my points</button>
+          </div>
+        </div>
+      </div>
+      <div class="card stack">
+        <h2 style="margin:0">Recent points</h2>
+        <div id="pts-history" class="small"></div>
+      </div>
+      <details class="card">
+        <summary><strong>Points terms</strong></summary>
+        <div class="small stack" style="margin-top:8px" id="pts-terms"></div>
+      </details>
+    </div>
+    <div class="foot"><button class="btn primary" data-go="register">Scan bananas</button></div>
+  </section>
+
   <!-- In-app reader for the My Banana store signs (banana display and register) -->
   <section data-screen="signscan" hidden>
     <header class="bar"><button class="back" id="signscan-back">Back</button><div class="brand">My Banana</div><span class="chip brass">Scan sign</span></header>
@@ -376,7 +427,7 @@
         <button class="btn brass" data-scan-sign="register">Scan the register sign</button>
       </div>
       <div class="card stack" id="mycoupon-barcode" hidden>
-        <span class="label">Cashier: scan this barcode</span>
+        <span class="label" id="barcode-label">Cashier: scan this barcode</span>
         <div id="barcode-box" style="background:#fff;border-radius:6px;padding:12px;display:flex;justify-content:center"></div>
         <div class="code" id="barcode-digits" style="text-align:center;font-size:26px;letter-spacing:.12em" data-no-translate></div>
         <p class="small" style="margin:0" id="barcode-note"></p>
