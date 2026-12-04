@@ -61,7 +61,7 @@ document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click
 function openTab(tab) {
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   view.textContent = '';
-  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab, coupons: () => couponsAdminTab(db, view, toast) })[tab]();
+  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab, coupons: () => couponsAdminTab(db, view, toast), rewards: rewardsTab })[tab]();
 }
 
 // ---------- pilot data ----------
@@ -1112,6 +1112,66 @@ async function supplySetupCard(storeList) {
 // Partner logins: chain buyers (mybanana.app/partner), FieldSpecs (mybanana.app/fieldspec, the stores of one chain or
 // one area), retailer QA (the QA inbox for one chain) and producer quality teams (their own brand only).
 const PARTNER_TYPES = [['buyer', 'Chain buyer'], ['specialist', 'FieldSpec'], ['quality', 'Retailer QA'], ['producer', 'Producer quality team']];
+// ---------- Points and free-banana rewards ----------
+// Shoppers earn points for using the app at a listed store; at the reward level they claim a free banana, good that day
+// at a store that accepts rewards. My Banana pays stores back for rewards shown at their register (or a named sponsor does).
+async function rewardsTab() {
+  const { data: cfg, error } = await db.from('rewards_settings').select('*').eq('id', 1).maybeSingle();
+  if (error || !cfg) { view.append(el('div', { className: 'note err', textContent: 'Could not load the points settings.' })); return; }
+  const num = (id, v, min, max) => el('input', { type: 'number', id, value: v, min, max, style: 'width:100px' });
+  const f = { on: el('input', { type: 'checkbox', id: 'rw-on', checked: cfg.rewards_on }), scan: num('rw-scan', cfg.pts_scan, 0, 1000), survey: num('rw-survey', cfg.pts_survey, 0, 1000),
+    rating: num('rw-rating', cfg.pts_rating, 0, 1000), quality: num('rw-quality', cfg.pts_quality, 0, 1000), cap: num('rw-cap', cfg.daily_cap, 1, 5000),
+    need: num('rw-need', cfg.reward_points, 1, 10000), value: el('input', { type: 'number', id: 'rw-value', value: cfg.reward_value, min: 0.01, max: 20, step: 0.01, style: 'width:100px' }),
+    expiry: num('rw-exp', cfg.expiry_days, 7, 730), sponsor: el('input', { type: 'text', id: 'rw-sponsor', value: cfg.sponsor_name || '', maxLength: 80, placeholder: 'Blank = My Banana pays' }) };
+  const save = el('button', { className: 'btn primary', textContent: 'Save points settings' });
+  save.addEventListener('click', async () => {
+    const n = (x) => Number(x.value);
+    if (!(n(f.value) > 0 && n(f.value) <= 20)) return toast('Free banana value must be $0.01 to $20.');
+    const { error: e } = await db.from('rewards_settings').update({ rewards_on: f.on.checked, pts_scan: n(f.scan), pts_survey: n(f.survey), pts_rating: n(f.rating), pts_quality: n(f.quality),
+      daily_cap: n(f.cap), reward_points: n(f.need), reward_value: n(f.value), expiry_days: n(f.expiry), sponsor_name: f.sponsor.value.trim() || null, updated_at: new Date().toISOString() }).eq('id', 1);
+    toast(e ? 'Could not save. Check the numbers.' : 'Points settings saved.', !e);
+  });
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Points and free-banana rewards' }),
+    el('p', { className: 'small muted', textContent: 'Shoppers earn points for using the app at a listed store, up to the daily cap. At the reward level they claim one free banana, good that day at a store that accepts rewards, shown at the register. My Banana pays the store back for each reward shown at its register. Name a sponsor to show "courtesy of" on rewards and record them as sponsored.' }),
+    el('label', { className: 'opt' }, [f.on, el('span', { textContent: 'Points and rewards on' })]),
+    el('div', { className: 'grid-form' }, [fieldOf('Points: banana scan (once per store a day)', f.scan), fieldOf('Points: survey', f.survey), fieldOf('Points: store rating', f.rating), fieldOf('Points: quality report', f.quality),
+      fieldOf('Daily cap (points)', f.cap), fieldOf('Points for a free banana', f.need), fieldOf('Free banana value, up to ($)', f.value), fieldOf('Points expire after (days)', f.expiry), fieldOf('Sponsor name', f.sponsor), save])]));
+  // stores that accept rewards
+  const { data: stores } = await db.from('stores').select('id,name,city,active,rewards_accepted,reward_register_barcode').order('name');
+  const tb = el('tbody');
+  (stores || []).forEach((s) => {
+    const acc = el('input', { type: 'checkbox', checked: !!s.rewards_accepted, ariaLabel: s.name + ' accepts free-banana rewards' });
+    acc.addEventListener('change', async () => { const { error: e } = await db.from('stores').update({ rewards_accepted: acc.checked }).eq('id', s.id); if (e) { acc.checked = !acc.checked; toast('Could not change.'); } });
+    const bc = el('input', { type: 'text', value: s.reward_register_barcode || '', maxLength: 40, ariaLabel: 'Reward register barcode for ' + s.name, placeholder: 'Optional', style: 'min-width:150px' });
+    bc.addEventListener('change', async () => { const v = bc.value.trim(); if (v && !/^[0-9A-Za-z-]{4,40}$/.test(v)) return toast('Use 4 to 40 letters or numbers.'); const { error: e } = await db.from('stores').update({ reward_register_barcode: v || null }).eq('id', s.id); toast(e ? 'Could not save the barcode.' : 'Saved.', !e); });
+    tb.append(el('tr', {}, [el('td', { textContent: s.name + (s.active ? '' : ' (hidden)') }), el('td', { textContent: s.city || '' }), el('td', {}, [acc]), el('td', {}, [bc])]));
+  });
+  if (!(stores || []).length) tb.append(el('tr', {}, [el('td', { colSpan: 4, className: 'muted', textContent: 'No stores yet.' })]));
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Stores that accept free-banana rewards' }),
+    el('p', { className: 'small muted', textContent: 'Only tick a store after it agrees to give the free banana and be paid back. The reward register barcode is optional: the cashier scans it to apply the free banana; without one, the cashier applies it by hand and writes the reward code on the receipt.' }),
+    el('div', { className: 'scroll' }, [el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'City', 'Accepts rewards', 'Reward register barcode'].map((x) => el('th', { textContent: x })))]), tb])])]));
+  // monthly report for paying stores back
+  const month = el('input', { type: 'month', id: 'rw-month', value: new Date().toISOString().slice(0, 7) });
+  const out = el('div', { className: 'stack' });
+  const draw = async () => {
+    const [y, m] = month.value.split('-').map(Number); if (!y) return;
+    const from = month.value + '-01', to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    const { data: rows } = await db.rpc('rewards_by_store', { p_from: from, p_to: to });
+    out.textContent = '';
+    const list = Array.isArray(rows) ? rows : [];
+    const tb2 = el('tbody'); let total = 0;
+    list.forEach((r) => { total += Number(r.value_shown || 0); tb2.append(el('tr', {}, [el('td', { textContent: r.store }), el('td', { textContent: String(r.claimed) }), el('td', { textContent: String(r.shown) }), el('td', { textContent: '$' + Number(r.value_shown).toFixed(2) }), el('td', { textContent: String(r.sponsored) })])); });
+    if (!list.length) tb2.append(el('tr', {}, [el('td', { colSpan: 5, className: 'muted', textContent: 'No free bananas claimed this month.' })]));
+    out.append(el('div', { className: 'scroll' }, [el('table', {}, [el('thead', {}, [el('tr', {}, ['Store', 'Claimed', 'Shown at register', 'Up to (pay back)', 'Sponsored'].map((x) => el('th', { textContent: x })))]), tb2])]),
+      el('p', { className: 'small', textContent: 'Most to pay back this month: $' + total.toFixed(2) + '. Check against each store\'s register report before paying.' }));
+  };
+  month.addEventListener('change', draw);
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Free bananas by store' }), fieldOf('Month', month), out]));
+  draw();
+  const [{ count: accts }, { count: ledger }] = await Promise.all([db.from('points_accounts').select('id', { count: 'exact', head: true }), db.from('points_ledger').select('id', { count: 'exact', head: true })]);
+  view.append(el('p', { className: 'small muted', textContent: (ledger || 0) + ' points entries · ' + (accts || 0) + ' shoppers saved their points with an email.' }));
+}
+
 // Shopper star ratings: one switch for every store, the public ranking, and its thresholds.
 // Each store also has its own "Shopper ratings on" box in the stores table.
 async function ratingsCard() {
