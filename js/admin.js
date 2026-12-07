@@ -5,6 +5,7 @@ import { readSource, REFS } from './reader.js';
 import { effectiveRefs } from './classify.js';
 import { couponsAdminTab } from './coupons-admin.js';
 import { homeAdminTab, newsAdminTab } from './home-admin.js';
+import { mysteryManage } from './mystery-manage.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -62,7 +63,7 @@ document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click
 function openTab(tab) {
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   view.textContent = '';
-  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab, coupons: () => couponsAdminTab(db, view, toast), rewards: rewardsTab, home: () => homeAdminTab(db, view, toast), news: () => newsAdminTab(db, view, toast) })[tab]();
+  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab, coupons: () => couponsAdminTab(db, view, toast), rewards: rewardsTab, home: () => homeAdminTab(db, view, toast), news: () => newsAdminTab(db, view, toast), mystery: mysteryTab })[tab]();
 }
 
 // ---------- pilot data ----------
@@ -1428,3 +1429,18 @@ function exportSignups(list) {
 }
 
 boot();
+
+// ---------- mystery shoppers (any brand) ----------
+async function mysteryTab() {
+  const { data: brands } = await db.from('brands').select('id,name,kind').eq('kind', 'brand').order('name');
+  const list = brands || [];
+  if (!list.length) { view.append(el('div', { className: 'card muted', textContent: 'Add a brand first (Brand Education tab).' })); return; }
+  const pick = el('select', { ariaLabel: 'Brand', style: 'width:auto' }, list.map((b) => el('option', { value: b.id, textContent: b.name })));
+  const saved = localStorage.getItem('mb.mysteryBrand'); if (list.some((b) => b.id === saved)) pick.value = saved;
+  const box = el('div', { className: 'stack' });
+  const draw = () => { localStorage.setItem('mb.mysteryBrand', pick.value); mysteryManage(db, list.find((b) => b.id === pick.value), box, toast); };
+  pick.addEventListener('change', draw);
+  view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Mystery shoppers' }),
+    el('p', { className: 'small muted', textContent: 'Manage mystery shopping for a brand. The brand\'s own partner logins can do the same on their partner page.' }), pick]), box);
+  draw();
+}

@@ -4,6 +4,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, EATING } from './config.js';
 import { concernForm, sentList, producerInbox, qaInbox } from './concerns.js';
+import { mysteryManage } from './mystery-manage.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -231,6 +232,7 @@ async function brandView(v) {
   view.append(el('div', { className: 'head' }, [el('div', { className: 'stack' }, [el('span', { className: 'eyebrow', textContent: v.brand.name + ' · brand shelf feedback' }), el('h1', { textContent: 'Your fruit through your shoppers\' eyes' })]),
     el('div', { className: 'tools no-print' }, [sel, (() => { const b = el('button', { className: 'btn', textContent: 'Print or save as PDF' }); b.addEventListener('click', () => window.print()); return b; })()])]));
   view.append(await producerInbox(db, v.brand.id, v.brand.name, toast));
+  const mystery = el('div', { className: 'stack' }); view.append(mystery); mysteryManage(db, v.brand, mystery, toast);
   const { data: d, error } = await db.rpc('producer_dashboard', { p_brand: v.brand.id, p_days: days });
   if (error || !d) { view.append(el('div', { className: 'note err', textContent: 'Could not load brand shelf feedback.' })); return; }
   if (d.off) { view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Brand shelf feedback is not switched on' }), el('p', { className: 'muted', textContent: 'Brand shelf feedback is a paid option. Contact My Banana to switch it on for ' + v.brand.name + '. You can still write your brand messages below.' })])); return brandMessages(v); }
