@@ -4,6 +4,7 @@ import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, SCAN, READER, EATING 
 import { readSource, REFS } from './reader.js';
 import { effectiveRefs } from './classify.js';
 import { couponsAdminTab } from './coupons-admin.js';
+import { homeAdminTab, newsAdminTab } from './home-admin.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -61,7 +62,7 @@ document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click
 function openTab(tab) {
   document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   view.textContent = '';
-  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab, coupons: () => couponsAdminTab(db, view, toast), rewards: rewardsTab })[tab]();
+  ({ data: dataTab, survey: surveyTab, library: libraryTab, stores: storesTab, signups: signupsTab, quality: qualityTab, audio: audioTab, coupons: () => couponsAdminTab(db, view, toast), rewards: rewardsTab, home: () => homeAdminTab(db, view, toast), news: () => newsAdminTab(db, view, toast) })[tab]();
 }
 
 // ---------- pilot data ----------

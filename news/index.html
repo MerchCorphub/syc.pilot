@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BananaNews for Schools · In a Banana Minute</title>
+<meta name="theme-color" content="#1b2a4e">
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/mybanana-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../icons/mybanana-180.png">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+  .school { max-width: 680px; margin: 0 auto; padding: 24px 16px 40px; }
+  .levels { display: flex; gap: 8px; flex-wrap: wrap; }
+  .levels .btn[aria-pressed="true"] { background: #1b2a4e; color: #fff; }
+  details summary { cursor: pointer; font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="school stack">
+  <span class="label">BananaNews for Schools</span>
+  <h1 style="margin:0">In a Banana Minute</h1>
+  <p class="muted" style="margin:0">Short lessons you can finish in about the time it takes to eat a banana: banana science, how food travels from farm to store, and careers in food and agriculture.</p>
+  <div class="levels" role="group" aria-label="Grade level">
+    <button class="btn small" data-level="middle">Middle school</button>
+    <button class="btn small" data-level="high">High school</button>
+    <button class="btn small" data-level="college">College</button>
+    <button class="btn small" data-level="">All</button>
+  </div>
+  <div id="list" class="stack"></div>
+  <div class="card stack" id="college" hidden>
+    <strong>College students</strong>
+    <p class="small" style="margin:0">You can also use the full My Banana app at the store: scan bananas, follow a bunch home and earn points.</p>
+    <a class="btn" href="../">Open My Banana</a>
+  </div>
+  <p class="small muted">No sign-in. Nothing about students is asked for or stored on this page. My Banana · Patent pending, U.S. App. No. 19/836,387</p>
+</main>
+<script type="module" src="../js/school.js"></script>
+</body>
+</html>

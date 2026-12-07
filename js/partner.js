@@ -276,6 +276,7 @@ async function brandView(v) {
   const ph = (d.photos || []).filter((p) => p.photo);
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Latest shopper photos' }),
     ph.length ? el('div', { className: 'photos' }, ph.map((p) => photoBox(p.photo, (p.issues || []).map((i) => ISSUES[i] || i).join(', ') + (p.stage ? ' · Stage ' + p.stage : '')))) : el('p', { className: 'muted', textContent: 'No photos yet.' })]));
+  await storeToHome(v, days);
   brandMessages(v);
 }
 
@@ -313,3 +314,36 @@ async function brandMessages(v) {
 }
 
 boot();
+
+// Home Mode: what happens to the fruit after purchase. Combined figures only; opens once the brand has enough followed bunches.
+const HOME_OUT = { as_planned: 'Eaten as planned', too_fast: 'Ripened too fast', too_slow: 'Ripened too slowly', problem: 'Problem inside the peel' };
+async function storeToHome(v, days) {
+  const card = el('div', { className: 'card stack' }, [el('h2', { textContent: 'From store to home' }),
+    el('p', { className: 'small muted', textContent: 'Shoppers who take a bunch home can follow it and scan it again in their kitchen. These are shopper observations, not inspections; home temperatures vary.' })]);
+  view.append(card);
+  const { data: r, error } = await db.rpc('home_report', { p_brand: v.brand.id, p_days: Math.max(days, 30) });
+  if (error || !r) { card.append(el('div', { className: 'note err', textContent: 'Could not load store-to-home results.' })); return; }
+  if (r.locked) { card.append(el('p', { textContent: r.followed + ' of ' + r.needed + ' followed bunches so far. Results show here once ' + v.brand.name + ' reaches ' + r.needed + ', so early numbers don\'t mislead.' })); return; }
+  const o = r.outcomes || {}, ans = r.closed_with_answer || 0, dtr = r.days_to_ripe || {};
+  card.append(el('div', { className: 'tiles' }, [
+    tile('Bunches followed home', String(r.bunches), 'in this period'),
+    tile('"Eaten as planned"', ans ? pct((o.as_planned || 0) / ans) : '–', ans + ' answers'),
+    tile('Stage 2 to Ripe Ready', dtr[2] ? dtr[2].days + ' days' : '–', dtr[2] ? dtr[2].n + ' bunches' : ''),
+    tile('Stage 1 to Ripe Ready', dtr[1] ? dtr[1].days + ' days' : '–', dtr[1] ? dtr[1].n + ' bunches' : ''),
+    tile('Problems found at home', String(o.problem || 0), '')]));
+  const tb = el('tbody');
+  (r.stores || []).forEach((s) => tb.append(el('tr', {}, [s.store, String(s.bunches), String(s.answered), s.answered ? pct(s.as_planned / s.answered) : '–', String(s.problems), s.days_to_ripe == null ? '–' : s.days_to_ripe + ' days'].map((x) => el('td', { textContent: x })))));
+  if (!(r.stores || []).length) tb.append(el('tr', {}, [el('td', { colSpan: 6, className: 'muted', textContent: 'No followed bunches in this period.' })]));
+  card.append(el('div', { className: 'scroll' }, [el('table', { style: 'min-width:600px' }, [el('thead', {}, [el('tr', {}, ['Store', 'Bunches', 'Answered', 'Eaten as planned', 'Problems', 'Avg days to Ripe Ready'].map((x) => el('th', { textContent: x })))]), tb])]),
+    el('p', { className: 'small muted', textContent: Object.keys(HOME_OUT).map((k) => HOME_OUT[k] + ': ' + (o[k] || 0)).join(' · ') + '. Stores show as "Store A", "Store B" unless the store gave permission to be named.' }));
+  const probs = (r.problems || []).filter((p) => p.photo || p.note);
+  if (probs.length) {
+    const grid = el('div', { className: 'photos' });
+    probs.forEach((p) => {
+      const box = el('figure', { style: 'margin:0', className: 'stack' }, [el('figcaption', { className: 'small', textContent: [p.store, 'bought at Stage ' + p.stage_start, p.note].filter(Boolean).join(' · ') })]);
+      if (p.photo) db.storage.from('home-photos').createSignedUrl(p.photo, 3600).then(({ data: u }) => { if (u && u.signedUrl) box.prepend(el('img', { src: u.signedUrl, alt: 'Problem found at home', style: 'width:100%;height:160px;object-fit:cover;border-radius:6px' })); });
+      grid.append(box);
+    });
+    card.append(el('h3', { textContent: 'Problems found at home' }), grid);
+  }
+}

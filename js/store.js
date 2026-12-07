@@ -370,6 +370,15 @@ async function reportTab() {
     ct.append(el('div', { className: 'scroll' }, [t]));
   }
   view.append(ct);
+  // BananaNews: results of this store's own promotions
+  const { data: promos } = await db.rpc('news_store_report', { p_store: store.id, p_days: days });
+  if (Array.isArray(promos) && promos.length) {
+    const pb = el('tbody');
+    promos.forEach((x) => pb.append(el('tr', {}, [x.title, x.status, String(x.views), String(x.done), String(x.taps)].map((v) => el('td', { textContent: v })))));
+    view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Your BananaNews promotions' }),
+      el('p', { className: 'small muted', textContent: 'How many shoppers at this store saw, finished or tapped your promotions in BananaNews.' }),
+      el('div', { className: 'scroll' }, [el('table', {}, [el('thead', {}, [el('tr', {}, ['Promotion', 'Status', 'Views', 'Finished', 'Taps'].map((v) => el('th', { textContent: v })))]), pb])])]));
+  }
 }
 
 // ---------- Store offers ----------
