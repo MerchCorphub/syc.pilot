@@ -5,6 +5,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, STAGES, EATING } from './config.js';
 import { concernForm, sentList, producerInbox, qaInbox } from './concerns.js';
 import { mysteryManage } from './mystery-manage.js';
+import { askChain, askBrand } from './ask-insights.js';
 
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
@@ -209,6 +210,7 @@ async function chainView(v) {
   regionSel.addEventListener('change', draw);
   draw();
   view.append(sentBox); drawSent();
+  const askBox = el('div', { className: 'stack' }); view.append(askBox); askChain(db, v.retailer, askBox, toast, days);
   // photo guide
   const pg = el('div', { className: 'card stack' }, [el('h2', { textContent: 'Photo guide: stages and problems' }),
     el('p', { className: 'small muted', textContent: 'Real shopper scan photos from your stores, labeled by stage and by what the shopper reported. Use it to learn what each stage and problem looks like.' })]);
@@ -233,6 +235,7 @@ async function brandView(v) {
     el('div', { className: 'tools no-print' }, [sel, (() => { const b = el('button', { className: 'btn', textContent: 'Print or save as PDF' }); b.addEventListener('click', () => window.print()); return b; })()])]));
   view.append(await producerInbox(db, v.brand.id, v.brand.name, toast));
   const mystery = el('div', { className: 'stack' }); view.append(mystery); mysteryManage(db, v.brand, mystery, toast);
+  const askBox = el('div', { className: 'stack' }); view.append(askBox); askBrand(db, v.brand, askBox, toast, days);
   const { data: d, error } = await db.rpc('producer_dashboard', { p_brand: v.brand.id, p_days: days });
   if (error || !d) { view.append(el('div', { className: 'note err', textContent: 'Could not load brand shelf feedback.' })); return; }
   if (d.off) { view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Brand shelf feedback is not switched on' }), el('p', { className: 'muted', textContent: 'Brand shelf feedback is a paid option. Contact My Banana to switch it on for ' + v.brand.name + '. You can still write your brand messages below.' })])); return brandMessages(v); }
