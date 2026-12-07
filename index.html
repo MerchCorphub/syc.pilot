@@ -31,6 +31,10 @@
         </div>
       </div>
       <button class="btn" id="welcome-points" data-go="rewards" hidden style="justify-content:space-between"><span>My points</span><strong id="welcome-points-n" class="star-line"></strong></button>
+      <div class="card stack" id="home-card" hidden>
+        <div class="q-head"><strong>My bananas at home</strong><span class="chip navy">Home Mode</span></div>
+        <div id="home-list" class="stack" style="gap:10px"></div>
+      </div>
       <img class="hero" src="icons/welcome.jpg" alt="My Banana" width="150" height="150">
       <h1>Check your banana color in seconds</h1>
       <p>Point your phone camera at the bananas. We show which of four color stages they are today.</p>
@@ -38,6 +42,10 @@
         <div><span class="dot">1</span><span>Scan with your camera</span></div>
         <div><span class="dot">2</span><span>See your color stage and save it</span></div>
         <div><span class="dot">3</span><span>Answer a short survey</span></div>
+      </div>
+      <div class="card stack" id="minute-card" hidden>
+        <div class="q-head"><span class="label">BananaNews · In a Banana Minute</span><button class="btn link small" data-go="news">See all</button></div>
+        <div id="minute-body"></div>
       </div>
       <div class="card stack" id="for-stores">
         <span class="label" style="color:var(--brass-ink, #7d6213)">For grocery stores</span>
@@ -112,7 +120,7 @@
 
   <!-- 4 Scan -->
   <section data-screen="scan" hidden>
-    <header class="bar"><button class="back" data-go="eat">Back</button><div class="brand">My Banana</div><span class="step">Step 5 of 7</span></header>
+    <header class="bar"><button class="back" data-go="eat" id="scan-back">Back</button><div class="brand">My Banana</div><span class="step" id="scan-step">Step 5 of 7</span></header>
     <div class="body">
       <div class="note warn" id="cam-warning" hidden>
         <p><strong>Warning: this phone's camera may not scan well.</strong></p>
@@ -153,6 +161,7 @@
         <p class="small" id="res-plan-why"></p>
         <button class="btn small" id="change-plan">Change when I want to eat them</button>
       </div>
+      <div class="stack" id="res-minute" hidden></div>
       <div class="card stack" id="res-offer" hidden>
         <div class="q-head"><span class="label">Store offer</span><span class="chip brass">From your store</span></div>
         <strong id="offer-title"></strong>
@@ -284,6 +293,11 @@
     <div class="body">
       <h1>Thanks for telling us what you see.</h1>
       <p>Your store uses these answers to order the ripeness shoppers want.</p>
+      <div class="card stack" id="follow-card" hidden>
+        <div class="q-head"><strong>Follow this bunch at home?</strong><span class="chip navy">Home Mode</span></div>
+        <p class="small" style="margin:0">We'll remind you to check it. A quick scan at home shows how fast it's ripening, with tips to slow it down or speed it up.</p>
+        <button class="btn brass" id="follow-btn">Follow this bunch at home</button>
+      </div>
       <div class="card stack" id="thanks-brand" hidden>
         <div class="q-head"><span class="label" id="thanks-brand-label"></span><span class="chip brass" id="thanks-brand-chip" hidden>Sponsored</span></div>
         <p id="thanks-brand-text" style="margin:0"></p>
@@ -307,6 +321,10 @@
       <h1>My scans</h1>
       <p class="small muted">Saved on this phone.</p>
       <div class="card" id="saved-list"></div>
+      <div class="stack" id="home-timeline-wrap" hidden>
+        <h2>Bananas I followed home</h2>
+        <div class="card" id="home-timeline"></div>
+      </div>
       <div class="stack" id="coupons-wrap" hidden>
         <h2>My coupons</h2>
         <div class="card" id="coupon-list"></div>
@@ -440,6 +458,101 @@
   </section>
 
   <!-- 8 Install -->
+  <!-- Home Mode: reminders for one bunch -->
+  <section data-screen="homefollow" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Home</button><div class="brand">My Banana</div><span class="chip navy">Home Mode</span></header>
+    <div class="body">
+      <h1 id="hf-title">Following your bunch</h1>
+      <p id="hf-line"></p>
+      <div class="card stack" id="hf-install" hidden>
+        <strong>Save My Banana to your home screen</strong>
+        <p class="small" id="hf-install-line" style="margin:0"></p>
+        <button class="btn brass" id="hf-install-btn" hidden>Add it now</button>
+        <button class="btn small" data-go="install">Show me how</button>
+      </div>
+      <div class="card stack" id="hf-push">
+        <strong>Phone notifications</strong>
+        <p class="small" id="hf-push-line" style="margin:0"></p>
+        <button class="btn" id="hf-push-btn">Turn on notifications</button>
+      </div>
+      <div class="card stack" id="hf-email">
+        <strong>Email reminders</strong>
+        <input type="email" id="hf-email-in" placeholder="you@example.com" autocomplete="email" aria-label="Email for reminders">
+        <button class="btn" id="hf-email-btn">Email me reminders</button>
+        <p class="small ok-text" id="hf-email-line" style="margin:0"></p>
+        <p class="small muted" style="margin:0">We use this email only for this bunch's reminders and delete it when the bunch closes.</p>
+      </div>
+      <div class="card stack" id="hf-cal">
+        <strong>Calendar reminders</strong>
+        <p class="small" style="margin:0">One tap adds the check-in times to your phone's calendar. No sign-in needed.</p>
+        <button class="btn" id="hf-cal-btn">Add to my calendar</button>
+      </div>
+      <p class="small muted">You'll also see a reminder on the My Banana home screen. One reminder a day at most, between 8 a.m. and 8 p.m. Reminders stop when you finish the bunch, after 7 days, or after two reminders with no check-in.</p>
+    </div>
+    <div class="foot">
+      <button class="btn primary" data-go="welcome">Done</button>
+      <button class="btn link small" id="hf-off">Turn off reminders for this bunch</button>
+    </div>
+  </section>
+
+  <!-- Home Mode: check-in result -->
+  <section data-screen="homecheck" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Home</button><div class="brand">My Banana</div><span class="chip navy">At home</span></header>
+    <div class="body">
+      <div class="card stack">
+        <div class="inline" style="gap:14px"><i id="hc-swatch" style="width:56px;height:56px;border-radius:14px;display:inline-block;flex:none"></i>
+          <div><span class="label" id="hc-num"></span><h1 id="hc-name" style="margin:0"></h1></div></div>
+        <p id="hc-change" style="margin:0"></p>
+      </div>
+      <div class="note ok" id="hc-track"></div>
+      <div class="card stack"><span class="label">Storage tip</span><p id="hc-tip" style="margin:0"></p></div>
+      <p class="small muted">Ripening at home depends on temperature, so these are guides, not promises. Home scans are for you; they never count toward a store's reports or ratings.</p>
+      <div class="stack" id="hc-minute" hidden></div>
+    </div>
+    <div class="foot">
+      <button class="btn primary" data-go="welcome">Done</button>
+      <button class="btn" id="hc-finish">This bunch is finished</button>
+      <button class="btn link small" id="hc-reminders">Reminders</button>
+    </div>
+  </section>
+
+  <!-- Home Mode: end of the bunch -->
+  <section data-screen="homeclose" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Home</button><div class="brand">My Banana</div><span class="chip navy">Home Mode</span></header>
+    <div class="body">
+      <h1>How did this bunch turn out?</h1>
+      <fieldset class="card">
+        <legend>Pick one</legend>
+        <div class="opts">
+          <label class="opt"><input type="radio" name="hout" value="as_planned"><span>Eaten as planned</span></label>
+          <label class="opt"><input type="radio" name="hout" value="too_fast"><span>Ripened too fast</span></label>
+          <label class="opt"><input type="radio" name="hout" value="too_slow"><span>Ripened too slowly</span></label>
+          <label class="opt"><input type="radio" name="hout" value="problem"><span>Problem inside the peel</span></label>
+        </div>
+      </fieldset>
+      <div class="card stack" id="hclose-problem" hidden>
+        <label class="small" for="hclose-note">What did you find? (optional)</label>
+        <textarea id="hclose-note" maxlength="300" rows="3" placeholder="For example: bruised inside, split peel"></textarea>
+        <button class="btn small" id="hclose-photo-btn">Add a photo (optional)</button>
+        <input type="file" id="hclose-photo" accept="image/*" capture="environment" hidden>
+        <p class="small muted" id="hclose-photo-line" style="margin:0"></p>
+        <p class="small muted" style="margin:0">Your answer and photo go to the brand's quality team without your name.</p>
+      </div>
+    </div>
+    <div class="foot"><button class="btn primary" id="hclose-send">Send and close this bunch</button></div>
+  </section>
+
+  <!-- BananaNews -->
+  <section data-screen="news" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Home</button><div class="brand">My Banana</div><span class="chip brass">BananaNews</span></header>
+    <div class="body">
+      <h1>BananaNews</h1>
+      <p class="small muted">In a Banana Minute: short pieces you can finish in about the time it takes to eat a banana.</p>
+      <div id="news-list" class="stack"></div>
+    </div>
+    <div class="foot"><button class="btn" data-go="welcome">Home</button></div>
+  </section>
+
   <section data-screen="install" hidden>
     <header class="bar"><button class="back" data-go="welcome">Back</button><div class="brand">My Banana</div><span></span></header>
     <div class="body">

@@ -3,6 +3,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, PHOTO_BUCKET, READER_VERSION, STAGES, SCAN, SESSION_MS, DISTANCE, EATING } from './config.js';
 import { readSource, knnReady, estimateDistance, peelProfile } from './reader.js';
 import { classify, effectiveRefs, isDim } from './classify.js';
+import { initHome } from './home.js';
 import { startI18n, getLang } from './i18n.js';
 import { barcodeSvg } from './barcode.js';
 
@@ -33,9 +34,9 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } c
 save();
 
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, good) {
   const t = $('toast');
-  t.textContent = msg; t.hidden = false;
+  t.textContent = msg; t.className = 'toast note ' + (good ? 'ok' : 'err'); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
 }
 
@@ -107,6 +108,8 @@ let eatReturn = false;      // true when the shopper is changing the plan from a
 
 let screen = null;
 let pts = null;                                        // points status (Rewards)
+let home = null;                                       // Home Mode and BananaNews (js/home.js)
+let homeCheck = null;                                  // the bunch being checked at home, while on the scan screen
 function go(name) {
   if (STARTS_WORK.includes(name)) {
     if (!sessionStart) startSession();                       // tapping Start scan after a session ended opens a new one
@@ -118,6 +121,7 @@ function go(name) {
   }
   if (STARTS_WORK.includes(name) && !sessionLogged) { sessionLogged = true; logEvent('session_started'); }
   if (name === 'register' && state.shopperId) name = screen === 'store' ? 'welcome' : 'store';
+  if (name !== 'scan') homeCheck = null;
   screen = name;
   document.querySelectorAll('[data-screen]').forEach((s) => { s.hidden = s.dataset.screen !== name; });
   if (name !== 'scan') stopCamera();
@@ -134,7 +138,8 @@ function go(name) {
   if (name === 'coupons') showCouponStores();
   if (name === 'rewards') showRewards();
   if (name === 'signscan') startSignScan();
-  if (name === 'welcome') { checkCouponStores(); loadPoints(); }
+  if (name === 'welcome') { checkCouponStores(); loadPoints(); if (home) { home.refresh(); home.drawFeatured(); } }
+  if (name === 'news' && home) home.showNews();
   window.scrollTo(0, 0);
 }
 document.addEventListener('click', (e) => {
@@ -473,13 +478,15 @@ function scanHelp(text, offerPhoto) {
 }
 
 async function startScanScreen() {
-  if (!state.store) { go('store'); return; }
-  if (!eatTime) { eatReturn = false; go('eat'); return; }
+  $('scan-back').dataset.go = homeCheck ? 'welcome' : 'eat';
+  $('scan-step').hidden = !!homeCheck;
+  if (!homeCheck && !state.store) { go('store'); return; }
+  if (!homeCheck && !eatTime) { eatReturn = false; go('eat'); return; }
   $('scan-now').disabled = true;
   $('scan-meter').style.width = '0';
   $('cam-msg').textContent = 'Starting camera…';
   $('torch').hidden = true; $('photo-instead').hidden = true; scanHelp('');
-  $('store-line').textContent = 'Store: ' + state.store.name;
+  $('store-line').textContent = homeCheck ? 'At home: checking your bunch' + (homeCheck.store ? ' from ' + homeCheck.store : '') + '. No store sign needed.' : 'Store: ' + state.store.name;
   const info = await deviceInfo();
   $('phone-line').textContent = 'Phone detected: ' + [info.phone_model, info.os, info.browser].filter(Boolean).join(' · ');
   loadLibrary();
@@ -640,6 +647,7 @@ async function failScan(reason, light) {
 }
 
 async function finishScan(pick, photos, readings, how, photoDistance) {
+  if (homeCheck) { const b = homeCheck; $('cam-msg').textContent = 'Saving your home check…'; return home.finishCheckin(b, pick, readings, how); }
   const dist = photoDistance !== undefined ? photoDistance : distIn;
   try {
     $('cam-msg').textContent = 'Saving your scan…';
@@ -733,6 +741,7 @@ function showResult() {
   drawPlan();
   drawEducation();
   drawOffer();
+  if (home) home.drawMinute($('res-minute'), 'result', s.num);
   // more about this color
   $('res-between').hidden = !current.between;
   if (current.between) $('res-between').textContent = 'Your bananas are between Stage ' + Math.min(s.num, current.second.num) + ' and Stage ' + Math.max(s.num, current.second.num) + '. They lean toward Stage ' + s.num + ': ' + s.name + '.';
@@ -846,6 +855,7 @@ $('save-scan').addEventListener('click', async () => {
   const ok = (await sendFeedback(true)) && (await sendAnswers());
   $('save-scan').disabled = false;
   if (!ok) { toast('Could not save. Check your connection and try again.'); return; }
+  current.takeHome = picked('home');
   state.scans.unshift({ id: current.scanId, stage: current.stage.num, store: current.store, at: Date.now(), survey: false });
   state.scans = state.scans.slice(0, 50); save();
   justSaved = true;
@@ -1051,6 +1061,7 @@ async function drawCoupons() {
 // ---- thank you: the brand's message (when it has one) and a tip for the stage scanned ----
 async function showThanks() {
   $('thanks-brand').hidden = true; $('thanks-tip').hidden = true;
+  if (home) home.offerFollow(current);
   const forScan = current;
   const edu = await loadEducation();
   if (current !== forScan || !edu) return;
@@ -1072,6 +1083,7 @@ $('thanks-again').addEventListener('click', () => go('scan'));
 // ---- saved scans ----
 function showSaved() {
   $('saved-thanks').hidden = !justSaved; justSaved = false;
+  if (home) home.refresh().then(() => home.drawTimeline());
   drawCoupons();
   const list = $('saved-list'); list.textContent = '';
   if (!state.scans.length) { list.append(el('p', { className: 'muted', textContent: 'No saved scans yet.' })); return; }
@@ -1469,8 +1481,16 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 $('install-now').addEventListener('click', async () => { if (installEvent) { installEvent.prompt(); installEvent = null; $('install-now').hidden = true; } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+home = initHome({
+  db, $, el, state, toast, logEvent, loadPoints,
+  go: (n) => go(n),
+  startHomeScan: (b) => { startSession(); homeCheck = b; go('scan'); },
+  canInstall: () => !!installEvent,
+  install: async () => { if (installEvent) { installEvent.prompt(); installEvent = null; $('install-now').hidden = true; } else go('install'); },
+});
 startI18n();
 if (state.store && state.store.id) loadCobrand();
+home.handleLink(params);
 openFromSign();
 
 // Patent notice on every shopper screen
