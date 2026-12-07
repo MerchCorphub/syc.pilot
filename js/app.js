@@ -5,6 +5,7 @@ import { readSource, knnReady, estimateDistance, peelProfile } from './reader.js
 import { classify, effectiveRefs, isDim } from './classify.js';
 import { initHome } from './home.js';
 import { initAsk } from './ask.js';
+import { initShorts } from './shorts.js';
 import { startI18n, getLang } from './i18n.js';
 import { barcodeSvg } from './barcode.js';
 
@@ -111,6 +112,7 @@ let screen = null;
 let pts = null;                                        // points status (Rewards)
 let home = null;                                       // Home Mode and BananaNews (js/home.js)
 let askBox = null;                                     // Ask MyBanana (js/ask.js)
+let shorts = null;                                     // Shorts (js/shorts.js)
 let homeCheck = null;                                  // the bunch being checked at home, while on the scan screen
 function go(name) {
   if (STARTS_WORK.includes(name)) {
@@ -140,7 +142,7 @@ function go(name) {
   if (name === 'coupons') showCouponStores();
   if (name === 'rewards') showRewards();
   if (name === 'signscan') startSignScan();
-  if (name === 'welcome') { checkCouponStores(); loadPoints(); if (home) { home.refresh(); home.drawFeatured(); } }
+  if (name === 'welcome') { checkCouponStores(); loadPoints(); if (home) { home.refresh(); home.drawFeatured(); } if (shorts) shorts.drawRow(); }
   if (name === 'news' && home) home.showNews();
   if (name === 'ask' && askBox) askBox.open();
   window.scrollTo(0, 0);
@@ -1491,6 +1493,7 @@ home = initHome({
   canInstall: () => !!installEvent,
   install: async () => { if (installEvent) { installEvent.prompt(); installEvent = null; $('install-now').hidden = true; } else go('install'); },
 });
+shorts = initShorts({ db, $, el, state, go: (n) => go(n) });
 askBox = initAsk({ db, $, el, state, toast, go: (n) => go(n), fromQR: () => !!linkCode });
 startI18n();
 if (state.store && state.store.id) loadCobrand();

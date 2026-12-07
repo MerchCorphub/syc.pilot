@@ -31,6 +31,10 @@
         </div>
       </div>
       <button class="btn" id="welcome-points" data-go="rewards" hidden style="justify-content:space-between"><span>My points</span><strong id="welcome-points-n" class="star-line"></strong></button>
+      <div class="card stack" id="shorts-card" hidden>
+        <span class="label">Shorts</span>
+        <div class="shorts-row" id="shorts-row"></div>
+      </div>
       <button class="btn ask-entry" data-go="ask"><span><strong>Ask MyBanana</strong><br><span class="small">Help choosing, storing and enjoying your bananas</span></span><span class="chip navy">AI</span></button>
       <div class="card stack" id="home-card" hidden>
         <div class="q-head"><strong>My bananas at home</strong><span class="chip navy">Home Mode</span></div>
@@ -543,6 +547,18 @@
     </div>
     <div class="foot"><button class="btn primary" id="hclose-send">Send and close this bunch</button></div>
   </section>
+
+  <!-- Shorts player (full screen) -->
+  <div class="short-player" id="short-player" hidden role="dialog" aria-modal="true" aria-labelledby="short-title">
+    <video id="short-video" playsinline controls preload="metadata"></video>
+    <button class="short-x" id="short-close" aria-label="Close">✕</button>
+    <div class="short-info">
+      <span class="chip brass" id="short-sponsor" hidden></span>
+      <strong id="short-title"></strong>
+      <span class="small" id="short-caption"></span>
+      <div class="short-actions"><button class="btn brass" id="short-cta"></button><button class="btn" id="short-next">Next</button></div>
+    </div>
+  </div>
 
   <!-- Ask MyBanana -->
   <section data-screen="ask" hidden>
