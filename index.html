@@ -31,6 +31,7 @@
         </div>
       </div>
       <button class="btn" id="welcome-points" data-go="rewards" hidden style="justify-content:space-between"><span>My points</span><strong id="welcome-points-n" class="star-line"></strong></button>
+      <button class="btn ask-entry" data-go="ask"><span><strong>Ask MyBanana</strong><br><span class="small">Help choosing, storing and enjoying your bananas</span></span><span class="chip navy">AI</span></button>
       <div class="card stack" id="home-card" hidden>
         <div class="q-head"><strong>My bananas at home</strong><span class="chip navy">Home Mode</span></div>
         <div id="home-list" class="stack" style="gap:10px"></div>
@@ -161,6 +162,7 @@
         <p class="small" id="res-plan-why"></p>
         <button class="btn small" id="change-plan">Change when I want to eat them</button>
       </div>
+      <button class="btn ask-entry" data-go="ask"><span><strong>Questions about these bananas?</strong><br><span class="small">Ask MyBanana</span></span><span class="chip navy">AI</span></button>
       <div class="stack" id="res-minute" hidden></div>
       <div class="card stack" id="res-offer" hidden>
         <div class="q-head"><span class="label">Store offer</span><span class="chip brass">From your store</span></div>
@@ -540,6 +542,23 @@
       </div>
     </div>
     <div class="foot"><button class="btn primary" id="hclose-send">Send and close this bunch</button></div>
+  </section>
+
+  <!-- Ask MyBanana -->
+  <section data-screen="ask" hidden>
+    <header class="bar"><button class="back" data-go="welcome">Home</button><div class="brand">My Banana</div><span class="chip navy">AI</span></header>
+    <div class="body">
+      <div><h1 style="margin-bottom:2px">Ask MyBanana</h1><p class="small muted" style="margin:0">Help choosing, storing, and enjoying your bananas.</p></div>
+      <p class="small muted" style="margin:0">Ask MyBanana is an AI assistant. It answers from My Banana's approved banana guide and can make mistakes. It can't judge whether fruit is safe to eat.</p>
+      <div class="note" id="ask-demo" hidden>Demo mode: answers come from a simple match against the approved guide, not live AI.</div>
+      <div id="ask-log" class="ask-log" aria-live="polite"></div>
+    </div>
+    <div class="foot">
+      <form id="ask-form" class="ask-form" autocomplete="off">
+        <input type="text" id="ask-input" maxlength="600" placeholder="Type a question" aria-label="Your question">
+        <button class="btn primary" id="ask-send" type="submit">Send</button>
+      </form>
+    </div>
   </section>
 
   <!-- BananaNews -->

@@ -9,6 +9,20 @@ const ES = {
   'Yes': 'Sí', 'No': 'No', 'Store': 'Tienda', 'Today': 'Hoy', 'Tomorrow': 'Mañana', 'Loading…': 'Cargando…',
   'Patent Pending · U.S. App. No. 19/836,387': 'Patente en trámite · Solicitud EE. UU. n.º 19/836,387',
   'Sponsored': 'Patrocinado', 'Learn More': 'Más información', 'Thank you': 'Gracias',
+  // Ask MyBanana
+  'Ask MyBanana': 'Pregúntale a MyBanana', 'Help choosing, storing and enjoying your bananas': 'Ayuda para elegir, guardar y disfrutar tus plátanos',
+  'Help choosing, storing, and enjoying your bananas.': 'Ayuda para elegir, guardar y disfrutar tus plátanos.', 'Questions about these bananas?': '¿Preguntas sobre estos plátanos?',
+  "Ask MyBanana is an AI assistant. It answers from My Banana's approved banana guide and can make mistakes. It can't judge whether fruit is safe to eat.":
+    'Pregúntale a MyBanana es un asistente de IA. Responde con la guía aprobada de My Banana y puede equivocarse. No puede juzgar si la fruta es segura para comer.',
+  'Hi! What would you like help with today?': '¡Hola! ¿Con qué te ayudo hoy?', 'Help me choose': 'Ayúdame a elegir', 'How should I store them?': '¿Cómo los guardo?',
+  'What can I make?': '¿Qué puedo preparar?', 'Report a banana issue': 'Reportar un problema', 'When do you plan to eat them?': '¿Cuándo piensas comerlos?',
+  'Today': 'Hoy', 'Next few days': 'Los próximos días', 'Later this week': 'Más adelante esta semana', 'How will you use them?': '¿Cómo los vas a usar?',
+  'Eat fresh': 'Comer frescos', 'Lunches': 'Almuerzos', 'Smoothies': 'Batidos', 'Baking': 'Hornear', 'Do you like them firmer, or softer and sweeter?': '¿Los prefieres más firmes, o más suaves y dulces?',
+  'Firmer': 'Más firmes', 'Softer and sweeter': 'Más suaves y dulces', 'We suggest': 'Te sugerimos', 'View this stage': 'Ver esta etapa', 'Was this helpful? ': '¿Te sirvió? ',
+  'Yes': 'Sí', 'No': 'No', 'What stage are your bananas?': '¿En qué etapa están tus plátanos?', 'Not sure: scan them': 'No sé: escanéalos', 'Type a question': 'Escribe una pregunta', 'Send': 'Enviar',
+  'Review my report': 'Revisar mi reporte', 'Please check your report': 'Revisa tu reporte', 'Confirm and send': 'Confirmar y enviar', 'Edit': 'Editar',
+  'Thank you. Your feedback has been recorded.': 'Gracias. Tus comentarios quedaron registrados.', 'Unknown store': 'Tienda desconocida', 'Unknown (I am not sure)': 'Desconocida (no estoy seguro)',
+  'I would like a reply': 'Quiero una respuesta', 'AI answer': 'Respuesta de IA', 'Thinking…': 'Pensando…', 'Try again': 'Intentar de nuevo',
   // Home Mode and BananaNews
   'My bananas at home': 'Mis plátanos en casa', 'Home Mode': 'Modo Casa', 'Check now': 'Revisar ahora', 'Reminders': 'Recordatorios', 'Finished': 'Terminado',
   'Time to check': 'Hora de revisar', 'Bought today': 'Comprados hoy', 'At home': 'En casa',
