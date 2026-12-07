@@ -6,7 +6,7 @@
 import { STAGES } from './config.js';
 
 // Web push public key (the private key stays on the server).
-const VAPID_PUBLIC = 'BG3ZMldoe8eJWGU_ndztcaku7lmJTfAakyz9Pp12R_nm6ejR8uTHstTzlv_XDBMPSG_0noNaAumJQMGSVwb6NLc';
+const VAPID_PUBLIC = 'BKBPwLq07Li_klKGkEsVXeuud_7zjBGwOsIvuHeSHvMPZbI8kRXQOg0zoQ3ePQoC80Y4iwBlbB1kAJfHCHmypR4';
 // Mirrors the default reminder schedule (admin can change the server one): [first after N days, then every N days]
 const SCHEDULE = { 1: [2, 2], 2: [1, 1], 3: [1, 1], 4: [0, 0] };
 const PLAN_DAYS = { today: 0, tomorrow: 1, '2_3_days': 2.5, later_this_week: 5 };

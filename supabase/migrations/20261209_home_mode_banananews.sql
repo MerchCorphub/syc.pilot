@@ -624,3 +624,8 @@ select cron.schedule('syc-home-reminders', '*/30 * * * *', $job$
     body := '{}'::jsonb)
   where exists (select 1 from private.app_keys k where k.name = 'job_key');
 $job$);
+
+-- Supabase grants new functions to anon and authenticated directly, so revoking from public is not enough.
+revoke execute on function public.home_take_due(), public.home_reminder_result(uuid, boolean, text[]), public.home_job_keys() from public, anon, authenticated;
+grant execute on function public.home_take_due(), public.home_reminder_result(uuid, boolean, text[]), public.home_job_keys() to service_role;
+revoke execute on function public.home_report(uuid, integer), public.home_admin(integer), public.news_report(date, date), public.news_store_report(uuid, integer) from public, anon;
