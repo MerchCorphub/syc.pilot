@@ -91,3 +91,15 @@ on conflict (id) do update set public = true, file_size_limit = excluded.file_si
 create policy shorts_admin_insert on storage.objects for insert to authenticated with check (bucket_id = 'shorts' and (select private.is_admin()));
 create policy shorts_admin_update on storage.objects for update to authenticated using (bucket_id = 'shorts' and (select private.is_admin()));
 create policy shorts_admin_delete on storage.objects for delete to authenticated using (bucket_id = 'shorts' and (select private.is_admin()));
+
+-- one Short for its share page (mybanana.app/s/?id=...), only while live and inside its dates
+create or replace function public.short_get(p_id uuid) returns jsonb
+language sql stable security definer set search_path to '' as $$
+  select jsonb_build_object('id', s.id, 'title', s.title, 'caption', s.caption, 'video', s.video_path, 'poster', s.poster_path,
+      'cta_label', s.cta_label, 'cta_target', s.cta_target, 'cta_url', s.cta_url, 'sponsor', s.sponsor_name)
+    from public.shorts s
+   where s.id = p_id and s.status = 'live' and (s.starts_on is null or s.starts_on <= (now() at time zone 'America/New_York')::date)
+     and (s.ends_on is null or s.ends_on >= (now() at time zone 'America/New_York')::date);
+$$;
+revoke execute on function public.short_get(uuid) from public;
+grant execute on function public.short_get(uuid) to anon, authenticated;

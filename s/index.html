@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Banana</title>
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/mybanana-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../icons/mybanana-180.png">
+<link rel="stylesheet" href="../css/app.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; }
+  .wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  video { width: 100%; height: 100%; max-width: 480px; object-fit: contain; background: #000; }
+  .info { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 480px; padding: 48px 16px max(16px, env(safe-area-inset-bottom)); color: #fff;
+    display: flex; flex-direction: column; gap: 6px; background: linear-gradient(transparent, rgba(0,0,0,.8) 35%); pointer-events: none; }
+  .info > * { pointer-events: auto; }
+  .brandline { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fff; font-weight: 700; letter-spacing: .02em; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  .info .chip { background: #e0b324; color: #1b2a4e; align-self: flex-start; }
+  .msg { color: #fff; text-align: center; padding: 24px; max-width: 360px; }
+  .msg a { color: #e0b324; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <video id="v" playsinline controls preload="metadata" hidden></video>
+  <div class="brandline">My Banana</div>
+  <div class="info" id="info" hidden>
+    <span class="chip brass" id="sponsor" hidden></span>
+    <strong id="title"></strong>
+    <span class="small" id="caption"></span>
+    <a class="btn brass" id="cta" href="../"></a>
+  </div>
+  <p class="msg" id="msg">Loading…</p>
+</div>
+<script type="module" src="../js/short-page.js"></script>
+</body>
+</html>
