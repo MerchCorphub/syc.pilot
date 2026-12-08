@@ -1361,7 +1361,9 @@ $('pts-verify').addEventListener('click', async () => {
 async function openFromSign() {
   if (await handleSign(linkCode, unlockCode, checkoutCode)) return;
   // plain visit (or a store coupon link): normal start
-  go(linkCode ? 'coupons' : 'welcome');
+  const to = { scan: state.store ? 'eat' : 'store', ask: 'ask', news: 'news', coupons: 'coupons' }[params.get('go')];
+  if (params.get('go')) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* keep the address */ } }
+  go(linkCode ? 'coupons' : to || 'welcome');
 }
 // One of the store signs, from the phone camera app (page address) or the in-app reader.
 // Returns false for a plain visit with no sign code.

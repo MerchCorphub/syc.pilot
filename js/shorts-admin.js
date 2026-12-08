@@ -21,7 +21,7 @@ export async function shortsAdminTab(db, view, toast) {
   const run = el('button', { className: 'btn', textContent: 'Show' });
   const out = el('div', { className: 'stack' });
   const resultsCard = el('div', { className: 'card stack' }, [el('div', { className: 'q-head' }, [el('h2', { textContent: 'Shorts results' }), el('div', { className: 'inline no-print', style: 'gap:8px;flex-wrap:wrap' }, [from, to, run])]),
-    el('p', { className: 'small muted', style: 'margin:0', textContent: 'A view is counted when a Short plays for 2 seconds; a click-through when the shopper taps the Short\'s button into the app. Each phone counts once per Short per 30 minutes. Phones are counted, not people.' }), out]);
+    el('p', { className: 'small muted', style: 'margin:0', textContent: 'A view is counted when a Short\'s link plays the video for 2 seconds; a click-through when the viewer taps the Short\'s button into the app. Each phone counts once per Short per 30 minutes. Phones are counted, not people.' }), out]);
   let stats = {};
   async function report() {
     out.textContent = 'Loading…';
@@ -52,7 +52,7 @@ export async function shortsAdminTab(db, view, toast) {
   const target = el('select', {}, Object.entries(TARGET).map(([k, t]) => el('option', { value: k, textContent: t })));
   const link = el('input', { type: 'text', placeholder: 'https://…', hidden: true });
   const sponsor = el('input', { type: 'text', maxLength: 80, placeholder: 'Sponsor name, if paid (shows "Sponsored")' });
-  const status = el('select', {}, [['draft', 'Draft (not shown)'], ['live', 'Live in the app']].map(([k, t]) => el('option', { value: k, textContent: t })));
+  const status = el('select', {}, [['live', 'Live: the link works'], ['draft', 'Draft: the link shows "not available"']].map(([k, t]) => el('option', { value: k, textContent: t })));
   const starts = el('input', { type: 'date' }), ends = el('input', { type: 'date' });
   const line = el('p', { className: 'small muted', style: 'margin:0' });
   const up = el('button', { className: 'btn primary', textContent: 'Upload Short' });
@@ -74,12 +74,12 @@ export async function shortsAdminTab(db, view, toast) {
       cta_target: target.value, cta_url: target.value === 'link' ? link.value.trim() : null, sponsor_name: sponsor.value.trim() || null, status: status.value, starts_on: starts.value || null, ends_on: ends.value || null });
     up.disabled = false; line.textContent = '';
     if (error) { await db.storage.from('shorts').remove([vpath].concat(ppath ? [ppath] : [])); return toast('Could not save: ' + error.message); }
-    toast(status.value === 'live' ? 'Uploaded and live in the app.' : 'Uploaded as a draft.', true);
+    toast(status.value === 'live' ? 'Uploaded. Copy its link from Your Shorts below.' : 'Uploaded as a draft. Set it live before you share the link.', true);
     [file, poster, title, caption, sponsor, link, starts, ends].forEach((x) => { x.value = ''; });
     report();
   });
   view.append(el('div', { className: 'card stack' }, [el('h2', { textContent: 'Upload a Short' }),
-    el('p', { className: 'small muted', style: 'margin:0', textContent: 'Vertical video (9:16) works best, 15 to 60 seconds, MP4, up to 50 MB. Shorts show in a row on the app\'s home screen. Paid placements show "Sponsored" and the sponsor\'s name. No brand or retailer logos without written permission.' }),
+    el('p', { className: 'small muted', style: 'margin:0', textContent: 'Vertical video (9:16) works best, 15 to 60 seconds, MP4, up to 50 MB. Each Short gets its own link to post on social media, in texts or as a QR code. The link plays the video with your button into the app. Paid placements show "Sponsored" and the sponsor\'s name. No brand or retailer logos without written permission.' }),
     el('div', { className: 'grid-form' }, [field('Video file', file), field('Cover image (optional)', poster), field('Title', title), field('Caption', caption)]),
     el('div', { className: 'grid-form' }, [field('Button text', cta), field('Button opens', target), field('Link', link), field('Sponsor', sponsor)]),
     el('div', { className: 'grid-form' }, [field('Status', status), field('Show from (optional)', starts), field('Show until (optional)', ends)]), up, line]));
@@ -98,9 +98,10 @@ export async function shortsAdminTab(db, view, toast) {
       const acts = el('div', { className: 'inline', style: 'gap:6px;flex-wrap:wrap' });
       const b = (t, fn) => { const x = el('button', { className: 'btn small', textContent: t }); x.addEventListener('click', fn); acts.append(x); };
       const set = async (row, msg) => { const { error: e } = await db.from('shorts').update({ ...row, updated_at: new Date().toISOString() }).eq('id', s.id); toast(e ? 'Could not change.' : msg, !e); report(); };
-      if (s.status !== 'live') b('Go live', () => set({ status: 'live' }, 'Live in the app.'));
-      if (s.status === 'live') b('Pause', () => set({ status: 'paused' }, 'Paused.'));
-      b('Move up', () => set({ sort: s.sort - 1 }, 'Moved.'));
+      const share = 'https://mybanana.app/s/?id=' + s.id;
+      b('Copy link', () => { navigator.clipboard.writeText(share).then(() => toast(s.status === 'live' ? 'Link copied.' : 'Link copied. Set this Short live before you share it.', true), () => prompt('Copy this link', share)); });
+      if (s.status !== 'live') b('Go live', () => set({ status: 'live' }, 'Live: the link works.'));
+      if (s.status === 'live') b('Pause', () => set({ status: 'paused' }, 'Paused: the link shows "not available".'));
       b('Edit text', async () => {
         const t = prompt('Title', s.title); if (t === null) return;
         const c = prompt('Button text', s.cta_label); if (c === null) return;
@@ -117,6 +118,7 @@ export async function shortsAdminTab(db, view, toast) {
         el('div', { className: 'q-head' }, [el('strong', { textContent: s.title }), el('span', { className: 'chip ' + (s.status === 'live' ? 'ok' : 'brass'), textContent: s.status })]),
         s.caption ? el('span', { className: 'small', textContent: s.caption }) : '',
         el('span', { className: 'small muted', textContent: 'Button: "' + s.cta_label + '" → ' + (TARGET[s.cta_target] || s.cta_target) + (s.cta_url ? ' (' + s.cta_url + ')' : '') + (s.sponsor_name ? ' · Sponsored by ' + s.sponsor_name : '') }),
+        el('code', { className: 'small', style: 'word-break:break-all', textContent: 'https://mybanana.app/s/?id=' + s.id }),
         el('span', { className: 'small muted', textContent: (s.starts_on || s.ends_on ? 'Shows ' + (s.starts_on || 'now') + ' to ' + (s.ends_on || 'no end date') : 'No date limits') }),
         el('div', { className: 'tiles' }, [tile('Views', st.views), tile('Click-throughs', st.clicks), tile('Rate', pct(st.clicks, st.views))]), acts])]));
     });
