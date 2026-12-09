@@ -1384,6 +1384,19 @@ async function signupsTab() {
   view.textContent = '';
   if (error) { view.append(el('div', { className: 'note err', textContent: 'Could not load the sign-ups.' })); return; }
   const list = data || [];
+  // the "Banana Coach for your store" card on the shopper home screen: on or off
+  const { data: hs } = await db.from('home_settings').select('show_store_card').eq('id', 1).maybeSingle();
+  const cardOn = el('input', { type: 'checkbox', checked: !!(hs && hs.show_store_card) });
+  const cardLine = el('span', { className: 'small muted' });
+  const sayCard = () => { cardLine.textContent = cardOn.checked ? 'Shoppers see the card at the bottom of the home screen.' : 'The card is hidden from shoppers.'; };
+  sayCard();
+  cardOn.addEventListener('change', async () => {
+    const { error: e } = await db.from('home_settings').update({ show_store_card: cardOn.checked, updated_at: new Date().toISOString() }).eq('id', 1);
+    if (e) { cardOn.checked = !cardOn.checked; toast('Could not change the setting.'); } else toast(cardOn.checked ? 'Banana Coach card is on.' : 'Banana Coach card is off.', true);
+    sayCard();
+  });
+  view.append(el('div', { className: 'card stack' }, [el('strong', { textContent: 'Home screen card: "Banana Coach for your store"' }),
+    el('label', { className: 'opt' }, [cardOn, el('span', { textContent: 'Show the card on the shopper home screen' })]), cardLine]));
   const exp = el('button', { className: 'btn primary small', textContent: 'Export sign-ups (CSV)' });
   exp.addEventListener('click', () => exportSignups(list));
   view.append(el('div', { className: 'head' }, [el('div', { className: 'stack', style: 'flex:1 1 420px' }, [el('h1', { textContent: 'Store sign-ups' }),
