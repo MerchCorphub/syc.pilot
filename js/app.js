@@ -35,6 +35,11 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } c
 save();
 
 let toastTimer = null;
+// "Banana Coach for your store" card: shown only when admin switches it on
+async function showStoreCard() {
+  try { const { data } = await db.rpc('app_flags'); $('for-stores').hidden = !(data && data.store_card); } catch (e) { $('for-stores').hidden = true; }
+}
+
 function toast(msg, good) {
   const t = $('toast');
   t.textContent = msg; t.className = 'toast note ' + (good ? 'ok' : 'err'); t.hidden = false;
@@ -140,7 +145,7 @@ function go(name) {
   if (name === 'coupons') showCouponStores();
   if (name === 'rewards') showRewards();
   if (name === 'signscan') startSignScan();
-  if (name === 'welcome') { checkCouponStores(); loadPoints(); if (home) { home.refresh(); home.drawFeatured(); } }
+  if (name === 'welcome') { showStoreCard(); checkCouponStores(); loadPoints(); if (home) { home.refresh(); home.drawFeatured(); } }
   if (name === 'news' && home) home.showNews();
   if (name === 'ask' && askBox) askBox.open();
   window.scrollTo(0, 0);
