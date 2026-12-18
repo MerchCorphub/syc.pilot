@@ -5,6 +5,7 @@ import { readSource, knnReady, estimateDistance, peelProfile } from './reader.js
 import { classify, effectiveRefs, isDim } from './classify.js';
 import { initHome } from './home.js';
 import { initAsk } from './ask.js';
+import { initCreator } from './creator.js';
 import { startI18n, getLang } from './i18n.js';
 import { barcodeSvg } from './barcode.js';
 
@@ -116,6 +117,7 @@ let screen = null;
 let pts = null;                                        // points status (Rewards)
 let home = null;                                       // Home Mode and BananaNews (js/home.js)
 let askBox = null;                                     // Ask MyBanana (js/ask.js)
+let creator = null;                                    // creator credit (js/creator.js)
 let homeCheck = null;                                  // the bunch being checked at home, while on the scan screen
 function go(name) {
   if (STARTS_WORK.includes(name)) {
@@ -1243,6 +1245,7 @@ function showMyCoupon(c) {
     el('div', { className: 'small', textContent: c.barcode ? 'Ring up your bananas and the rest of your order first. The coupon goes on at the end.' : 'Unlocked. Good today, until the store closes or midnight.' }),
     el('div', { className: 'small muted', textContent: 'Coupon ' + c.code }));
   $('mycoupon-next').hidden = !!c.barcode;
+  drawCode(c);
   $('mycoupon-barcode').hidden = !c.barcode;
   $('barcode-label').textContent = 'Cashier: scan this barcode';
   const box = $('barcode-box'); box.textContent = '';
@@ -1252,6 +1255,30 @@ function showMyCoupon(c) {
     $('barcode-note').textContent = 'Up to ' + cMoney(c.amount) + ' off bananas with a ' + cMoney(c.min_purchase) + ' purchase. No more than the price of the bananas.';
   }
   go('mycoupon');
+}
+// The coupon's one-time code as text and QR. The store marks it redeemed by scanning or typing it.
+let qrMod = null;
+async function drawCode(c) {
+  const box = $('mycode-qr'); box.textContent = '';
+  $('mycode-text').textContent = c.code || '';
+  $('mycoupon-code').hidden = !c.code;
+  $('mycode-note').textContent = c.redeem_method === 'log_later'
+    ? 'Keep this code. The store records it after your visit.'
+    : 'At the register, let the cashier scan this QR or type the code. It works once.';
+  if (!c.code) return;
+  try {
+    if (!qrMod) qrMod = (await import('./vendor/qrcode.mjs')).default;
+    const q = qrMod(0, 'M'); q.addData(c.code); q.make();
+    const n = q.getModuleCount(), quiet = 4, size = n + quiet * 2;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size); svg.setAttribute('width', '200'); svg.setAttribute('height', '200'); svg.setAttribute('shape-rendering', 'crispEdges');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'QR code for ' + c.code);
+    let d = '';
+    for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) d += 'M' + (col + quiet) + ' ' + (r + quiet) + 'h1v1h-1z';
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); bg.setAttribute('width', size); bg.setAttribute('height', size); bg.setAttribute('fill', '#fff');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); path.setAttribute('fill', '#000');
+    svg.append(bg, path); box.append(svg);
+  } catch (e) { box.append(el('p', { className: 'muted', textContent: 'Show the code below to the cashier.' })); }
 }
 // ---- points and free-banana rewards ----
 const KIND = { scan: 'Banana scan', survey: 'Survey', rating: 'Store rating', quality: 'Quality report', bonus: 'Bonus', adjust: 'Adjustment' };
@@ -1502,6 +1529,8 @@ askBox = initAsk({ db, $, el, state, toast, go: (n) => go(n), fromQR: () => !!li
 startI18n();
 if (state.store && state.store.id) loadCobrand();
 home.handleLink(params);
+creator = initCreator({ db, $, el, state, save, toast, ensureDevice });
+if (params.get('cr')) creator.fromLink(params); else creator.opened();
 openFromSign();
 
 // Patent notice on every shopper screen

@@ -3,6 +3,7 @@
 // store's own register barcode, which the cashier scans like any store coupon. Billing comes from the store's register
 // report: redemptions x the rate. All rules live in the database functions.
 import { barcodeSvg, checkDigitOk } from './barcode.js';
+import { redeemCard } from './redeem-store.js';
 
 const el = (tag, props = {}, kids = []) => {
   const n = Object.assign(document.createElement(tag), props);
@@ -38,6 +39,7 @@ export async function couponsTab(db, store, view, toast, reopen) {
       el('p', { className: 'muted', style: 'margin:0', textContent: 'Shoppers unlock your coupon at the banana display and show it at your register. Your register applies the discount. You pay ' + money(s.fee) + ' for each redemption on your register report.' })]),
     el('div', { className: 'tools' }, [pick])]));
   if (!s.coupons_on) view.append(el('div', { className: 'note warn', textContent: 'Coupons are not switched on for your store yet. My Banana switches them on once your setup is done.' }));
+  await redeemCard(db, store, view, toast, manager);
 
   const bal = Number(d.balance || 0);
   const tile = (label, fig, line) => el('div', { className: 'tile' }, [el('span', { className: 'label', textContent: label }), el('span', { className: 'fig', textContent: fig }), el('span', { className: 'small muted', textContent: line })]);

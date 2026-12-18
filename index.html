@@ -30,6 +30,7 @@
           <button class="btn" data-go="coupons" style="flex:1" id="welcome-coupons-go">See coupons</button>
         </div>
       </div>
+      </div>
       <button class="btn" id="welcome-points" data-go="rewards" hidden style="justify-content:space-between"><span>My points</span><strong id="welcome-points-n" class="star-line"></strong></button>
       <button class="btn ask-entry" data-go="ask"><span><strong>Ask MyBanana</strong><br><span class="small">Help choosing, storing and enjoying your bananas</span></span><span class="chip navy">AI</span></button>
       <div class="card stack" id="home-card" hidden>
@@ -48,6 +49,12 @@
         <div class="q-head"><span class="label">BananaNews · In a Banana Minute</span><button class="btn link small" data-go="news">See all</button></div>
         <div id="minute-body"></div>
       </div>
+      <div class="stack" style="gap:6px">
+        <button class="btn link small" id="creator-code-open" style="align-self:flex-start">Have a code from a creator?</button>
+        <div class="inline" id="creator-code-box" hidden style="gap:8px">
+          <input type="text" id="creator-code" maxlength="20" placeholder="Enter code" autocapitalize="characters" autocomplete="off" aria-label="Creator code" style="flex:1">
+          <button class="btn" id="creator-code-btn">Apply</button>
+        </div>
       <div class="card stack" id="for-stores" hidden>
         <span class="label" style="color:var(--brass-ink, #7d6213)">For grocery stores</span>
         <h2 style="margin:0">Banana Coach for your store</h2>
@@ -438,6 +445,12 @@
     <header class="bar"><button class="back" data-go="coupons">Back</button><div class="brand">My Banana</div><span class="chip brass">Coupon</span></header>
     <div class="body">
       <div class="card stack coupon" id="mycoupon-card"></div>
+      <div class="card stack" id="mycoupon-code">
+        <span class="label" id="mycode-label">Your one-time code</span>
+        <div id="mycode-qr" style="background:#fff;border-radius:6px;padding:12px;display:flex;justify-content:center"></div>
+        <div class="code" id="mycode-text" style="text-align:center;font-size:24px;letter-spacing:.1em" data-no-translate></div>
+        <p class="small" style="margin:0" id="mycode-note"></p>
+      </div>
       <div class="card stack" id="mycoupon-next" hidden>
         <h2>At checkout</h2>
         <ol style="margin:0;padding-left:20px">
