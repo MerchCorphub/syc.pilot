@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Banana</title>
+<meta name="robots" content="noindex">
+<script>
+  // Creator links: mybanana.app/k/<name> opens the app with that creator's credit. Anything else goes home.
+  (function () {
+    var m = location.pathname.match(/^\/k\/([A-Za-z0-9-]{3,40})\/?$/);
+    location.replace(m ? '/?cr=' + encodeURIComponent(m[1].toLowerCase()) : '/');
+  })();
+</script>
+</head>
+<body><p><a href="/">Open My Banana</a></p></body>
+</html>
